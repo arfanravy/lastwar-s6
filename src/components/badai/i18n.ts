@@ -19,8 +19,11 @@ const id = {
   exportTitle: 'Export ke Excel',
   sampleData: 'Data Contoh',
   presetBtn: (tag: string) => `Data ${tag}`,
-  presetTitle: (tag: string, server: number, n: number, date: string) =>
-    `Isi daftar dengan ${n} pemain aliansi ${tag} (#${server}), data ${date}`,
+  presetTitle: (tag: string, server: number) =>
+    `Isi daftar dengan data aliansi ${tag} (#${server}) terbaru, langsung dari Google Sheet`,
+  presetLoading: (tag: string) => `Memuat data ${tag}…`,
+  presetSrcLive: (tag: string, time: string) => `Sumber: Google Sheet ${tag}, diambil langsung pukul ${time}.`,
+  presetSrcFallback: (date: string) => `Google Sheet tidak bisa diakses, jadi dipakai data cadangan tanggal ${date}.`,
   presetEmpty: (tag: string) => `Data pemain ${tag} belum tersedia`,
   presetConfirm: (tag: string, n: number) =>
     `Masukkan ${n} pemain ${tag}? Nama yang sudah ada diperbarui power-nya, sisanya ditambahkan. Vote, tim, dan penempatan yang sudah ada tidak berubah.`,
@@ -115,8 +118,11 @@ const en: BadaiStrings = {
   exportTitle: 'Export to Excel',
   sampleData: 'Sample data',
   presetBtn: (tag: string) => `${tag} data`,
-  presetTitle: (tag: string, server: number, n: number, date: string) =>
-    `Fill the list with ${n} players from alliance ${tag} (#${server}), data from ${date}`,
+  presetTitle: (tag: string, server: number) =>
+    `Fill the list with the latest ${tag} (#${server}) data, straight from the Google Sheet`,
+  presetLoading: (tag: string) => `Loading ${tag} data…`,
+  presetSrcLive: (tag: string, time: string) => `Source: ${tag} Google Sheet, fetched live at ${time}.`,
+  presetSrcFallback: (date: string) => `The Google Sheet could not be reached, so the backup data from ${date} is used.`,
   presetEmpty: (tag: string) => `${tag} player data is not available yet`,
   presetConfirm: (tag: string, n: number) =>
     `Add ${n} ${tag} players? Names that already exist get their power updated; the rest are added. Existing votes, teams and placements stay as they are.`,

@@ -6,7 +6,7 @@
 import { fmt, SQUAD_COLORS, SQUADS, type PlannerStrings, type Squad } from './i18n';
 // Type-only: the 3D modules (and `three`) are loaded with a dynamic import() on first use.
 import type { Planner3DHandle, Planner3DModel } from './scene3d';
-import { ALLIANCE_PRESETS, matchRosterPlayer, normName, type AlliancePreset } from '../alliances';
+import { loadPreset, matchRosterPlayer, normName, type AlliancePreset } from '../alliances';
 
 type Player = { id: number; name: string; squad: Squad };
 type PObject = { id: number; name: string; color: string; symbol: string; size?: number };
@@ -1351,13 +1351,26 @@ export function initPlanner(root: HTMLElement, T: PlannerStrings): void {
     input.value = '';
   });
 
+  // Roster buttons fetch the latest data (live Google Sheet, JSON fallback) on click.
   $$<HTMLButtonElement>('[data-preset]').forEach((btn) =>
-    btn.addEventListener('click', () => {
-      const preset = ALLIANCE_PRESETS.find((p) => p.tag === btn.dataset.preset);
-      if (!preset || preset.players.length === 0) return;
+    btn.addEventListener('click', async () => {
+      const tag = btn.dataset.preset;
+      if (!tag || btn.getAttribute('aria-busy') === 'true') return;
+      const label = btn.textContent;
+      btn.setAttribute('aria-busy', 'true');
+      btn.disabled = true;
+      btn.textContent = fmt(T.presetLoading, { tag });
+      const { preset, live, fetchedAt } = await loadPreset(tag).finally(() => {
+        btn.removeAttribute('aria-busy');
+        btn.disabled = false;
+        btn.textContent = label;
+      });
+      if (preset.players.length === 0) return;
+      const time = fetchedAt?.toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' });
+      const src = live ? fmt(T.presetSrcLive, { tag, time: time ?? '' }) : fmt(T.presetSrcFallback, { date: preset.updatedAt });
       openModal(
         fmt(T.presetConfirmTitle, { tag: preset.tag }),
-        fmt(T.presetConfirmMsg, { tag: preset.tag, n: preset.players.length }),
+        fmt(T.presetConfirmMsg, { tag: preset.tag, n: preset.players.length, src }),
         () => importPreset(preset),
       );
     }),

@@ -25,7 +25,7 @@ Playwright + Chromium are preinstalled (use `--use-angle=swiftshader` for WebGL 
 ## Data files (most frequent edits)
 | What | File | Source |
 |---|---|---|
-| MAAX roster (Planner/Badai "Data MAAX" button) | `src/data/alliances/maax.json` | Google Sheet below |
+| MAAX roster (Planner/Badai "Data MAAX" button) | live from the Google Sheet below; `src/data/alliances/maax.json` = fallback + renames | Google Sheet below |
 | Top 5 alliances per server | `src/data/top-alliances.json` | in-game ranking screenshots |
 | Top 10 THP per server | `src/data/top-players.json` | in-game Total Hero Power videos/screenshots |
 | Calendar events | `src/data/calendar.json` (week/day/server time) | in-game Rules + lastwartutorial.com |
@@ -34,6 +34,8 @@ Playwright + Chromium are preinstalled (use `--use-angle=swiftshader` for WebGL 
 | Checklist icons | `public/icons/prep/*.webp` (96px) | cropped from user screenshots |
 
 ### Updating the MAAX roster ("update data maax")
+- The "Data MAAX" buttons fetch the sheet tab **live in the browser** on click (`loadPreset` in `src/lib/alliances.ts`: `export?format=xlsx&gid=…`, CORS-allowed, ~3 s; rank from fill colour, uncoloured = R3). `maax.json` is only the fallback when Google can't be reached and the store of renames (`was`). So a manual update is only needed to refresh the fallback or record renames.
+- `NO` is no longer stable (the sheet gets renumbered/re-sorted): match members by name.
 - Sheet: `https://docs.google.com/spreadsheets/d/1XbWHpMLdEGjrRPXrZkBMp2-5T7AaimfW8isBGMBbZW4`, tab **"Data Power Sq1"** (gid 1997094973). Public; download with `.../export?format=xlsx` and read with openpyxl.
 - Columns: `NO` (stable member id — match renames by NO), `Nama`, `Type Squad`, `Power SQ1` (millions, comma decimals). **Rank comes from the fill colour of the name cell**: `FFFFD966`=R5, `FFF6B26B`=R4, `FF93C47D`=R3, `FF9FC5E8`=R2, `FFD9D9D9`=R1. Check counts against the "KETERANGAN WARNA" legend. `ぴあはぴあだ` has no colour → treat as R3.
 - JSON entry: `{name, rank, power?, type?, was?}`. When a member renames, add the old name(s) to `was` so imports rename instead of duplicating. Keep existing `was` entries. Set `updatedAt`.

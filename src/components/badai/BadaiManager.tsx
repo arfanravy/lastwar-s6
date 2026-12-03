@@ -47,7 +47,7 @@ import {
 } from './data';
 import type { Building, Config, EventKey, FilterMode, Placements, Player, TabKey, Team } from './data';
 import { downloadTemplate, exportWorkbook, readRows, rowsToPlayers } from './excel';
-import { ALLIANCE_PRESETS, matchRosterPlayer, normName, type AlliancePreset } from '../../lib/alliances';
+import { ALLIANCE_PRESETS, loadPreset, matchRosterPlayer, normName } from '../../lib/alliances';
 import './badai.css';
 
 // ─── Small presentational components (module scope → never remounted) ────────
@@ -236,6 +236,10 @@ export default function BadaiManager({ lang = 'id' }: { lang?: Lang }) {
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [showSettings, setShowSettings] = useState<Record<EventKey, boolean>>({ gurun: false, ngarai: false });
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Latest players for async handlers (the roster fetch resolves after a few seconds).
+  const playersRef = useRef(players);
+  playersRef.current = players;
+  const [presetLoading, setPresetLoading] = useState<string | null>(null);
 
   // Debounced autosave (same key + JSON shape as the standalone app)
   useEffect(() => {
@@ -418,13 +422,25 @@ export default function BadaiManager({ lang = 'id' }: { lang?: Lang }) {
     setPlayers(SAMPLE_PLAYERS.map((p, i) => ({ id: 'p_sample_' + i + '_' + stamp, ...p })));
   };
 
-  // Built-in alliance roster (e.g. MAAX). Merges by name: existing players keep
-  // their id, votes, teams and placements; only power is refreshed.
-  const importPreset = (preset: AlliancePreset) => {
+  // Built-in alliance roster (e.g. MAAX), fetched live from its Google Sheet
+  // (bundled JSON as fallback). Merges by name: existing players keep their id,
+  // votes, teams and placements; only power is refreshed.
+  const importPreset = async (tag: string) => {
+    if (presetLoading) return;
+    setPresetLoading(tag);
+    let load: Awaited<ReturnType<typeof loadPreset>>;
+    try {
+      load = await loadPreset(tag);
+    } finally {
+      setPresetLoading(null);
+    }
+    const { preset, live, fetchedAt } = load;
     if (preset.players.length === 0) return;
-    if (!window.confirm(s.presetConfirm(preset.tag, preset.players.length))) return;
+    const time = fetchedAt?.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) ?? '';
+    const src = live ? s.presetSrcLive(tag, time) : s.presetSrcFallback(preset.updatedAt);
+    if (!window.confirm(`${s.presetConfirm(preset.tag, preset.players.length)}\n\n${src}`)) return;
     const stamp = Date.now();
-    const next = players.map((p) => ({ ...p }));
+    const next = playersRef.current.map((p) => ({ ...p }));
     const byName = new Map(next.map((p) => [normName(p.name), p]));
     let added = 0;
     let updated = 0;
@@ -594,15 +610,12 @@ export default function BadaiManager({ lang = 'id' }: { lang?: Lang }) {
                 key={preset.tag}
                 type="button"
                 className="bm-btn bm-btn-xs bm-btn-preset"
-                onClick={() => importPreset(preset)}
-                disabled={preset.players.length === 0}
-                title={
-                  preset.players.length
-                    ? s.presetTitle(preset.tag, preset.server, preset.players.length, preset.updatedAt)
-                    : s.presetEmpty(preset.tag)
-                }
+                onClick={() => void importPreset(preset.tag)}
+                disabled={preset.players.length === 0 || presetLoading !== null}
+                aria-busy={presetLoading === preset.tag}
+                title={preset.players.length ? s.presetTitle(preset.tag, preset.server) : s.presetEmpty(preset.tag)}
               >
-                <Users size={12} /> {s.presetBtn(preset.tag)}
+                <Users size={12} /> {presetLoading === preset.tag ? s.presetLoading(preset.tag) : s.presetBtn(preset.tag)}
               </button>
             ))}
             <button type="button" className="bm-btn bm-btn-xs" onClick={exportData} disabled={players.length === 0} title={s.exportTitle}>

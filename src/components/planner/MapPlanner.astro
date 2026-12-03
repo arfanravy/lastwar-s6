@@ -120,11 +120,7 @@ const rankLabel = { R5: T.rankR5, R4: T.rankR4, R3: T.rankR3, R2: T.rankR2, R1: 
               class="pl-tool-btn preset"
               data-preset={p.tag}
               disabled={p.players.length === 0}
-              title={
-                p.players.length
-                  ? fmt(T.presetTitle, { n: p.players.length, tag: p.tag, server: p.server, date: p.updatedAt })
-                  : fmt(T.presetEmpty, { tag: p.tag })
-              }
+              title={p.players.length ? fmt(T.presetTitle, { tag: p.tag, server: p.server }) : fmt(T.presetEmpty, { tag: p.tag })}
             >
               {fmt(T.btnPreset, { tag: p.tag })}
             </button>
