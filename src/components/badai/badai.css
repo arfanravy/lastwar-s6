@@ -564,3 +564,16 @@
   .bm .bm-meta, .bm .bm-hasil-no, .bm .bm-dim, .bm .bm-muted { color: #555 !important; }
   .bm .bm-hasil-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Line-up import from the attendance sheet */
+.bm .bm-sheet-form {
+  display: flex; flex-wrap: wrap; align-items: end; gap: 10px 16px; margin-bottom: 12px;
+}
+.bm .bm-sheet-field { display: grid; gap: 4px; flex: 1 1 260px; max-width: 420px; }
+.bm .bm-sheet-check {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; cursor: pointer; padding-bottom: 7px;
+}
+.bm .bm-sheet-summary {
+  margin: 0 0 10px; padding-left: 18px; font-size: 0.84rem; color: var(--text);
+}
+.bm .bm-sheet-summary li { margin: 2px 0; }

@@ -9,6 +9,7 @@ import {
   Crown,
   Database,
   Download,
+  FileSpreadsheet,
   FileText,
   ListChecks,
   MapPin,
@@ -41,13 +42,23 @@ import {
   joinField,
   loadSaved,
   normalizeConfig,
+  reserveField,
   resize,
   saveState,
   teamField,
 } from './data';
 import type { Building, Config, EventKey, FilterMode, Placements, Player, TabKey, Team } from './data';
 import { downloadTemplate, exportWorkbook, readRows, rowsToPlayers } from './excel';
-import { ALLIANCE_PRESETS, countNotOnRoster, loadPreset, matchRosterPlayer, normName } from '../../lib/alliances';
+import {
+  ALLIANCE_PRESETS,
+  MAAX_SHEET_ID,
+  countNotOnRoster,
+  loadPreset,
+  matchRosterPlayer,
+  normName,
+  rosterAliases,
+} from '../../lib/alliances';
+import { ATTENDANCE_TABS, fetchBattles, matchSheetNames, type Battle } from './sheetImport';
 import './badai.css';
 
 // ─── Small presentational components (module scope → never remounted) ────────
@@ -240,6 +251,15 @@ export default function BadaiManager({ lang = 'id' }: { lang?: Lang }) {
   const playersRef = useRef(players);
   playersRef.current = players;
   const [presetLoading, setPresetLoading] = useState<string | null>(null);
+  // Line-up import from the attendance tab (per event)
+  const [sheetImp, setSheetImp] = useState<{
+    ev: EventKey;
+    status: 'loading' | 'ready' | 'error';
+    battles: Battle[];
+    date: string;
+    onlyChecked: boolean;
+    error?: string;
+  } | null>(null);
 
   // Debounced autosave (same key + JSON shape as the standalone app)
   useEffect(() => {
@@ -276,7 +296,11 @@ export default function BadaiManager({ lang = 'id' }: { lang?: Lang }) {
     return m;
   }, [players]);
   const rosters = useMemo(() => {
-    const get = (ev: EventKey, team: Team) => sortedByPower.filter((p) => p[joinField(ev)] && p[teamField(ev)] === team);
+    // Core first, then substitutes (PENGGANTI from the sheet import); each by power.
+    const get = (ev: EventKey, team: Team) =>
+      sortedByPower
+        .filter((p) => p[joinField(ev)] && p[teamField(ev)] === team)
+        .sort((a, b) => Number(!!a[reserveField(ev)]) - Number(!!b[reserveField(ev)]));
     return {
       gurun: { A: get('gurun', 'A'), B: get('gurun', 'B') },
       ngarai: { A: get('ngarai', 'A'), B: get('ngarai', 'B') },
@@ -341,11 +365,17 @@ export default function BadaiManager({ lang = 'id' }: { lang?: Lang }) {
         else if (field === 'joinGurun') {
           next.joinGurun = Boolean(value);
           if (value && !next.gurunTeam) next.gurunTeam = 'A';
-          if (!value) next.gurunTeam = null;
+          if (!value) {
+            next.gurunTeam = null;
+            delete next.gurunReserve;
+          }
         } else if (field === 'joinNgarai') {
           next.joinNgarai = Boolean(value);
           if (value && !next.ngaraiTeam) next.ngaraiTeam = 'A';
-          if (!value) next.ngaraiTeam = null;
+          if (!value) {
+            next.ngaraiTeam = null;
+            delete next.ngaraiReserve;
+          }
         } else if (field === 'gurunTeam' || field === 'ngaraiTeam') {
           next[field] = value as Team | null;
         }
@@ -492,6 +522,165 @@ export default function BadaiManager({ lang = 'id' }: { lang?: Lang }) {
         return cleaned;
       });
     window.alert(s.presetOk(preset.tag, added, updated, removedIds.size));
+  };
+
+  // ─── Line-up import from the attendance sheet ─────────────
+  const openSheetImport = async (ev: EventKey) => {
+    setSheetImp({ ev, status: 'loading', battles: [], date: '', onlyChecked: false });
+    try {
+      const battles = await fetchBattles(MAAX_SHEET_ID, ATTENDANCE_TABS[ev].gid);
+      setSheetImp((cur) =>
+        cur?.ev === ev ? { ...cur, status: 'ready', battles, date: battles[0]?.date ?? '' } : cur,
+      );
+    } catch (e) {
+      const error = e instanceof Error ? (e.name === 'AbortError' ? 'timeout' : e.message) : String(e);
+      setSheetImp((cur) => (cur?.ev === ev ? { ...cur, status: 'error', error } : cur));
+    }
+  };
+
+  const sheetPreview = useMemo(() => {
+    if (sheetImp?.status !== 'ready') return null;
+    const battle = sheetImp.battles.find((b) => b.date === sheetImp.date);
+    if (!battle) return null;
+    const entries = battle.entries.filter((e) => !sheetImp.onlyChecked || e.checked !== false);
+    const matches = matchSheetNames(
+      entries.map((e) => e.name),
+      players,
+      rosterAliases(),
+    );
+    const nameOf = new Map(players.map((p) => [p.id, p.name]));
+    const count = (team: Team, reserve: boolean) => entries.filter((e) => e.team === team && e.reserve === reserve).length;
+    return {
+      battle,
+      entries,
+      matches,
+      counts: { A: [count('A', false), count('A', true)], B: [count('B', false), count('B', true)] },
+      unchecked: battle.entries.filter((e) => e.checked === false).length,
+      unmatched: [...matches].filter(([, id]) => !id).map(([n]) => n),
+      fuzzy: [...matches]
+        .filter(([n, id]) => id && normName(nameOf.get(id) ?? '') !== normName(n))
+        .map(([n, id]) => `${n} → ${nameOf.get(id!)}`),
+    };
+  }, [sheetImp, players]);
+
+  const applySheetImport = () => {
+    if (!sheetImp || !sheetPreview) return;
+    const { ev } = sheetImp;
+    const { battle, entries, matches } = sheetPreview;
+    const jf = joinField(ev);
+    const tf = teamField(ev);
+    const rf = reserveField(ev);
+    const stamp = Date.now();
+    const next = playersRef.current.map((p) => ({ ...p }));
+    const assigned = new Map<string, { team: Team; reserve: boolean }>();
+    let added = 0;
+    entries.forEach((e, i) => {
+      let id = matches.get(e.name) ?? null;
+      if (!id) {
+        const exists = next.find((p) => normName(p.name) === normName(e.name));
+        if (exists) id = exists.id;
+        else {
+          id = `p_sheet_${ev}_${i}_${stamp}`;
+          next.push({ id, name: e.name, power: 0, joinGurun: false, joinNgarai: false, gurunTeam: null, ngaraiTeam: null });
+          added++;
+        }
+      }
+      if (!assigned.has(id)) assigned.set(id, { team: e.team, reserve: e.reserve });
+    });
+    const synced = next.map((p) => {
+      const a = assigned.get(p.id);
+      const q: Player = { ...p, [jf]: !!a, [tf]: a ? a.team : null };
+      if (a?.reserve) q[rf] = true;
+      else delete q[rf];
+      return q;
+    });
+    setPlayers(synced);
+    setPlacements((prev) => {
+      const cleaned = clonePlacements(prev);
+      TEAMS.forEach((team) =>
+        Object.keys(cleaned[ev][team]).forEach((bId) => {
+          cleaned[ev][team][bId] = cleaned[ev][team][bId].map((x) => (x && assigned.get(x)?.team === team ? x : null));
+        }),
+      );
+      return cleaned;
+    });
+    setSheetImp(null);
+    const teamSize = (t: Team) => [...assigned.values()].filter((a) => a.team === t).length;
+    window.alert(s.sheetDone(eventLabel(ev), battle.label, teamSize('A'), teamSize('B'), added));
+  };
+
+  const renderSheetImport = (eventKey: EventKey) => {
+    if (sheetImp?.ev !== eventKey) return null;
+    const pv = sheetPreview;
+    const weekday = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(lang, { weekday: 'long' });
+    return (
+      <div className="bm-editor bm-fade">
+        <div className="bm-label">
+          <FileSpreadsheet size={11} /> {s.sheetImportTitle(ATTENDANCE_TABS[eventKey].name)}
+        </div>
+        {sheetImp.status === 'loading' && <div className="bm-note">{s.sheetLoading}</div>}
+        {sheetImp.status === 'error' && (
+          <div className="bm-note warn">
+            <AlertCircle size={11} /> {s.sheetError(sheetImp.error ?? '')}
+          </div>
+        )}
+        {sheetImp.status === 'ready' && sheetImp.battles.length === 0 && <div className="bm-note">{s.sheetEmpty}</div>}
+        {sheetImp.status === 'ready' && sheetImp.battles.length > 0 && (
+          <div className="bm-sheet-form">
+            <label className="bm-sheet-field">
+              <span className="bm-meta">{s.sheetDate}</span>
+              <select
+                className="bm-select"
+                value={sheetImp.date}
+                onChange={(e) => setSheetImp((cur) => (cur ? { ...cur, date: e.target.value } : cur))}
+              >
+                {sheetImp.battles.map((b) => (
+                  <option key={b.date} value={b.date}>
+                    {b.label} · {weekday(b.date)}
+                    {b.time ? ` · ${b.time}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="bm-sheet-check">
+              <input
+                type="checkbox"
+                checked={sheetImp.onlyChecked}
+                onChange={(e) => setSheetImp((cur) => (cur ? { ...cur, onlyChecked: e.target.checked } : cur))}
+              />
+              {s.sheetOnlyChecked}
+            </label>
+          </div>
+        )}
+        {pv && (
+          <>
+            <ul className="bm-sheet-summary">
+              {TEAMS.map((t) => (
+                <li key={t}>{s.sheetTeam(t, pv.battle.teamLabels[t], pv.counts[t][0], pv.counts[t][1])}</li>
+              ))}
+            </ul>
+            {pv.unchecked > 0 && !sheetImp.onlyChecked && <p className="bm-meta bm-mb-3">{s.sheetUnchecked(pv.unchecked)}</p>}
+            {pv.fuzzy.length > 0 && <p className="bm-meta bm-mb-3">{s.sheetMatched(pv.fuzzy.join(' · '))}</p>}
+            {pv.unmatched.length > 0 && (
+              <div className="bm-note warn">
+                <AlertCircle size={11} /> {s.sheetUnmatched(pv.unmatched.join(', '))}
+              </div>
+            )}
+            <div className="bm-note">{s.sheetReplaceNote}</div>
+          </>
+        )}
+        <div className="bm-row bm-wrap bm-gap-2">
+          {pv && (
+            <button type="button" className="bm-btn bm-btn-xs bm-btn-preset" onClick={applySheetImport}>
+              <Upload size={12} /> {s.sheetApply}
+            </button>
+          )}
+          <button type="button" className="bm-btn bm-btn-xs" onClick={() => setSheetImp(null)}>
+            <X size={12} /> {s.sheetClose}
+          </button>
+        </div>
+      </div>
+    );
   };
 
   const bulkVote = (events: EventKey[], value: boolean) => {
@@ -878,8 +1067,19 @@ export default function BadaiManager({ lang = 'id' }: { lang?: Lang }) {
               <button type="button" className="bm-btn bm-btn-xs" onClick={() => clearEventPlacements(eventKey)}>
                 <RotateCcw size={12} /> {s.resetPlacements}
               </button>
+              <button
+                type="button"
+                className="bm-btn bm-btn-xs bm-btn-preset"
+                aria-expanded={sheetImp?.ev === eventKey}
+                disabled={sheetImp?.ev === eventKey && sheetImp.status === 'loading'}
+                onClick={() => void openSheetImport(eventKey)}
+              >
+                <FileSpreadsheet size={12} /> {s.sheetImportBtn}
+              </button>
             </div>
           </div>
+
+          {renderSheetImport(eventKey)}
 
           {isEditing && (
             <div className="bm-editor bm-fade">

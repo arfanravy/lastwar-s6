@@ -16,6 +16,9 @@ export interface Player {
   joinNgarai: boolean;
   gurunTeam: Team | null;
   ngaraiTeam: Team | null;
+  /** substitute (PENGGANTI) in that event's team; set by the sheet import */
+  gurunReserve?: boolean;
+  ngaraiReserve?: boolean;
 }
 
 export interface Building {
@@ -45,6 +48,8 @@ export const STORAGE_KEY = 'badai-manager-v4';
 
 export const joinField = (ev: EventKey) => (ev === 'gurun' ? 'joinGurun' : 'joinNgarai') as 'joinGurun' | 'joinNgarai';
 export const teamField = (ev: EventKey) => (ev === 'gurun' ? 'gurunTeam' : 'ngaraiTeam') as 'gurunTeam' | 'ngaraiTeam';
+export const reserveField = (ev: EventKey) =>
+  (ev === 'gurun' ? 'gurunReserve' : 'ngaraiReserve') as 'gurunReserve' | 'ngaraiReserve';
 
 // ─── Defaults ────────────────────────────────────────
 export const DEFAULT_BUILDINGS: Record<EventKey, Building[]> = {

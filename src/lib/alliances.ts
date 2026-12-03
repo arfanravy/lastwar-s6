@@ -105,9 +105,17 @@ interface LiveSource {
 }
 
 /** Public sheets read on click. Columns: NO, Nama, Type Squad, Power SQ1; rank = fill colour of the name cell. */
+export const MAAX_SHEET_ID = '1XbWHpMLdEGjrRPXrZkBMp2-5T7AaimfW8isBGMBbZW4';
 const LIVE_SOURCES: Record<string, LiveSource> = {
-  MAAX: { sheetId: '1XbWHpMLdEGjrRPXrZkBMp2-5T7AaimfW8isBGMBbZW4', gid: '1997094973' },
+  MAAX: { sheetId: MAAX_SHEET_ID, gid: '1997094973' },
 };
+
+/** Earlier names from the bundled rosters: normalised old name → current name. */
+export function rosterAliases(): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const preset of ALLIANCE_PRESETS) for (const p of preset.players) for (const w of p.was ?? []) m.set(normName(w), p.name);
+  return m;
+}
 
 /** Fill colour of the name cell → rank (legend "KETERANGAN WARNA"). Uncoloured names count as R3. */
 const FILL_RANK: Record<string, Rank> = {
