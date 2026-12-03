@@ -44,8 +44,8 @@ const id = {
   presetEmpty: 'Data pemain {tag} belum tersedia',
   presetConfirmTitle: 'Import data {tag}',
   presetConfirmMsg:
-    '{n} pemain {tag} akan dimasukkan ke roster. Nama yang sudah ada diperbarui squad-nya, sisanya ditambahkan. Base yang sudah ditempatkan tidak berubah. {src}',
-  fPresetResult: 'DATA {tag}: {a} DITAMBAH · {u} DIPERBARUI',
+    'Roster akan disamakan dengan {n} pemain {tag} di sheet. Nama yang sudah ada diperbarui squad-nya dan base-nya tetap, nama baru ditambahkan, dan {r} pemain yang tidak ada di sheet dihapus beserta base-nya. {src}',
+  fPresetResult: 'DATA {tag}: {a} DITAMBAH · {u} DIPERBARUI · {r} DIHAPUS',
   btnLayout: '💾 Layout',
   btnClearDeploy: '⌫ Hapus deploy',
   btnReset: '⚠ Reset',
@@ -228,8 +228,8 @@ const en: PlannerStrings = {
   presetEmpty: '{tag} player data is not available yet',
   presetConfirmTitle: 'Import {tag} data',
   presetConfirmMsg:
-    '{n} {tag} players will be added to the roster. Names that already exist get their squad updated; the rest are added. Bases already on the map stay where they are. {src}',
-  fPresetResult: '{tag} DATA: {a} ADDED · {u} UPDATED',
+    'The roster will be synced to the {n} {tag} players in the sheet. Existing names get their squad updated and keep their base, new names are added, and {r} players not in the sheet are removed along with their bases. {src}',
+  fPresetResult: '{tag} DATA: {a} ADDED · {u} UPDATED · {r} REMOVED',
   btnLayout: '💾 Layouts',
   btnClearDeploy: '⌫ Clear deploy',
   btnReset: '⚠ Reset',

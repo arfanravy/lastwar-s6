@@ -6,7 +6,7 @@
 import { fmt, SQUAD_COLORS, SQUADS, type PlannerStrings, type Squad } from './i18n';
 // Type-only: the 3D modules (and `three`) are loaded with a dynamic import() on first use.
 import type { Planner3DHandle, Planner3DModel } from './scene3d';
-import { loadPreset, matchRosterPlayer, normName, type AlliancePreset } from '../alliances';
+import { countNotOnRoster, loadPreset, matchRosterPlayer, normName, type AlliancePreset } from '../alliances';
 
 type Player = { id: number; name: string; squad: Squad };
 type PObject = { id: number; name: string; color: string; symbol: string; size?: number };
@@ -1114,40 +1114,45 @@ export function initPlanner(root: HTMLElement, T: PlannerStrings): void {
   const closeModal = () => $('modal').classList.remove('show');
 
   // ---------- built-in alliance rosters (e.g. MAAX) ----------
-  // Merge by name: existing players keep their id and placement, only the squad
-  // is refreshed; new names are appended. Safe to run again after an update.
+  // Sync to the roster: the player list becomes exactly the sheet (in sheet
+  // order). Players already on the list (matched by name or an earlier name)
+  // keep their id and base, with the squad refreshed; new names are added;
+  // everyone else (old cached players, demo players) is removed with their base.
   function importPreset(preset: AlliancePreset) {
-    // A fresh visitor still has only the demo players: drop them rather than mixing them in.
-    const demo = new Set(DEMO_PLAYERS.map((d) => d.name));
-    if (state.players.length > 0 && state.players.every((p) => demo.has(p.name))) {
-      const ids = new Set(state.players.map((p) => p.id));
-      for (const k of Object.keys(state.placements)) {
-        const pl = state.placements[k];
-        if (pl.type === 'player' && ids.has(pl.id)) delete state.placements[k];
-      }
-      if (state.selected?.type === 'player') state.selected = null;
-      state.players = [];
-    }
     const byName = new Map(state.players.map((p) => [normName(p.name), p]));
+    const synced: Player[] = [];
+    const keep = new Set<number>();
     let added = 0;
     let updated = 0;
     for (const ap of preset.players) {
       const match = matchRosterPlayer(byName, ap);
       if (match) {
         const existing = match.player;
+        if (keep.has(existing.id)) continue;
         const squadChanged = !!ap.rank && existing.squad !== ap.rank;
         if (squadChanged) existing.squad = ap.rank!;
         if (squadChanged || match.renamed) updated++;
+        keep.add(existing.id);
+        synced.push(existing);
         continue;
       }
       const player: Player = { id: nextPid++, name: ap.name, squad: ap.rank ?? 'R1' };
-      state.players.push(player);
       byName.set(normName(ap.name), player);
+      keep.add(player.id);
+      synced.push(player);
       added++;
     }
+    const removed = state.players.filter((p) => !keep.has(p.id)).length;
+    for (const k of Object.keys(state.placements)) {
+      const pl = state.placements[k];
+      if (pl.type === 'player' && !keep.has(pl.id)) delete state.placements[k];
+    }
+    if (state.selected?.type === 'player' && !keep.has(state.selected.id)) state.selected = null;
+    state.players = synced;
     switchTab('players');
     renderAll();
-    flashMsg(fmt(T.fPresetResult, { tag: preset.tag, a: added, u: updated }));
+    updatePlacementIndicator();
+    flashMsg(fmt(T.fPresetResult, { tag: preset.tag, a: added, u: updated, r: removed }));
   }
 
   // ---------- demo seed ----------
@@ -1370,7 +1375,15 @@ export function initPlanner(root: HTMLElement, T: PlannerStrings): void {
       const src = live ? fmt(T.presetSrcLive, { tag, time: time ?? '' }) : fmt(T.presetSrcFallback, { date: preset.updatedAt });
       openModal(
         fmt(T.presetConfirmTitle, { tag: preset.tag }),
-        fmt(T.presetConfirmMsg, { tag: preset.tag, n: preset.players.length, src }),
+        fmt(T.presetConfirmMsg, {
+          tag: preset.tag,
+          n: preset.players.length,
+          r: countNotOnRoster(
+            state.players.map((p) => p.name),
+            preset,
+          ),
+          src,
+        }),
         () => importPreset(preset),
       );
     }),

@@ -47,7 +47,7 @@ import {
 } from './data';
 import type { Building, Config, EventKey, FilterMode, Placements, Player, TabKey, Team } from './data';
 import { downloadTemplate, exportWorkbook, readRows, rowsToPlayers } from './excel';
-import { ALLIANCE_PRESETS, loadPreset, matchRosterPlayer, normName } from '../../lib/alliances';
+import { ALLIANCE_PRESETS, countNotOnRoster, loadPreset, matchRosterPlayer, normName } from '../../lib/alliances';
 import './badai.css';
 
 // ─── Small presentational components (module scope → never remounted) ────────
@@ -423,8 +423,9 @@ export default function BadaiManager({ lang = 'id' }: { lang?: Lang }) {
   };
 
   // Built-in alliance roster (e.g. MAAX), fetched live from its Google Sheet
-  // (bundled JSON as fallback). Merges by name: existing players keep their id,
-  // votes, teams and placements; only power is refreshed.
+  // (bundled JSON as fallback). Syncs the list to the sheet, in sheet order:
+  // existing players keep their id, votes, teams and placements (power is
+  // refreshed), new names are added, and players not in the sheet are removed.
   const importPreset = async (tag: string) => {
     if (presetLoading) return;
     setPresetLoading(tag);
@@ -438,19 +439,28 @@ export default function BadaiManager({ lang = 'id' }: { lang?: Lang }) {
     if (preset.players.length === 0) return;
     const time = fetchedAt?.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) ?? '';
     const src = live ? s.presetSrcLive(tag, time) : s.presetSrcFallback(preset.updatedAt);
-    if (!window.confirm(`${s.presetConfirm(preset.tag, preset.players.length)}\n\n${src}`)) return;
+    const toRemove = countNotOnRoster(
+      playersRef.current.map((p) => p.name),
+      preset,
+    );
+    if (!window.confirm(`${s.presetConfirm(preset.tag, preset.players.length, toRemove)}\n\n${src}`)) return;
     const stamp = Date.now();
-    const next = playersRef.current.map((p) => ({ ...p }));
-    const byName = new Map(next.map((p) => [normName(p.name), p]));
+    const current = playersRef.current.map((p) => ({ ...p }));
+    const byName = new Map(current.map((p) => [normName(p.name), p]));
+    const next: Player[] = [];
+    const keep = new Set<string>();
     let added = 0;
     let updated = 0;
     preset.players.forEach((ap, i) => {
       const match = matchRosterPlayer(byName, ap);
       if (match) {
         const existing = match.player;
+        if (keep.has(existing.id)) return;
         const powerChanged = ap.power !== undefined && existing.power !== ap.power;
         if (powerChanged) existing.power = ap.power!;
         if (powerChanged || match.renamed) updated++;
+        keep.add(existing.id);
+        next.push(existing);
         return;
       }
       const player: Player = {
@@ -463,11 +473,25 @@ export default function BadaiManager({ lang = 'id' }: { lang?: Lang }) {
         ngaraiTeam: null,
       };
       next.push(player);
+      keep.add(player.id);
       byName.set(normName(ap.name), player);
       added++;
     });
+    const removedIds = new Set(current.filter((p) => !keep.has(p.id)).map((p) => p.id));
     setPlayers(next);
-    window.alert(s.presetOk(preset.tag, added, updated));
+    if (removedIds.size)
+      setPlacements((prev) => {
+        const cleaned = clonePlacements(prev);
+        EVENTS.forEach((ev) =>
+          TEAMS.forEach((team) =>
+            Object.keys(cleaned[ev][team]).forEach((bId) => {
+              cleaned[ev][team][bId] = cleaned[ev][team][bId].map((x) => (x && removedIds.has(x) ? null : x));
+            }),
+          ),
+        );
+        return cleaned;
+      });
+    window.alert(s.presetOk(preset.tag, added, updated, removedIds.size));
   };
 
   const bulkVote = (events: EventKey[], value: boolean) => {

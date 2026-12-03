@@ -25,10 +25,10 @@ const id = {
   presetSrcLive: (tag: string, time: string) => `Sumber: Google Sheet ${tag}, diambil langsung pukul ${time}.`,
   presetSrcFallback: (date: string) => `Google Sheet tidak bisa diakses, jadi dipakai data cadangan tanggal ${date}.`,
   presetEmpty: (tag: string) => `Data pemain ${tag} belum tersedia`,
-  presetConfirm: (tag: string, n: number) =>
-    `Masukkan ${n} pemain ${tag}? Nama yang sudah ada diperbarui power-nya, sisanya ditambahkan. Vote, tim, dan penempatan yang sudah ada tidak berubah.`,
-  presetOk: (tag: string, added: number, updated: number) =>
-    `Data ${tag}: ${added} pemain ditambahkan, ${updated} diperbarui.`,
+  presetConfirm: (tag: string, n: number, removed: number) =>
+    `Samakan daftar dengan ${n} pemain ${tag} di sheet? Nama yang sudah ada diperbarui power-nya (vote, tim, dan penempatan tetap), nama baru ditambahkan, dan ${removed} pemain yang tidak ada di sheet dihapus.`,
+  presetOk: (tag: string, added: number, updated: number, removed: number) =>
+    `Data ${tag}: ${added} pemain ditambahkan, ${updated} diperbarui, ${removed} dihapus.`,
   namePlaceholder: 'Nama pemain',
   powerPlaceholder: 'Power',
   add: 'Tambah',
@@ -124,10 +124,10 @@ const en: BadaiStrings = {
   presetSrcLive: (tag: string, time: string) => `Source: ${tag} Google Sheet, fetched live at ${time}.`,
   presetSrcFallback: (date: string) => `The Google Sheet could not be reached, so the backup data from ${date} is used.`,
   presetEmpty: (tag: string) => `${tag} player data is not available yet`,
-  presetConfirm: (tag: string, n: number) =>
-    `Add ${n} ${tag} players? Names that already exist get their power updated; the rest are added. Existing votes, teams and placements stay as they are.`,
-  presetOk: (tag: string, added: number, updated: number) =>
-    `${tag} data: ${added} players added, ${updated} updated.`,
+  presetConfirm: (tag: string, n: number, removed: number) =>
+    `Sync the list to the ${n} ${tag} players in the sheet? Existing names get their power updated (votes, teams and placements stay), new names are added, and ${removed} players not in the sheet are removed.`,
+  presetOk: (tag: string, added: number, updated: number, removed: number) =>
+    `${tag} data: ${added} players added, ${updated} updated, ${removed} removed.`,
   namePlaceholder: 'Player name',
   powerPlaceholder: 'Power',
   add: 'Add',

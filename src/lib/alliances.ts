@@ -86,6 +86,16 @@ export function matchRosterPlayer<T extends { name: string }>(byName: Map<string
 
 export const ALLIANCE_PRESETS: AlliancePreset[] = [clean(maax)];
 
+/** How many of `names` are not on the roster (by current or earlier name) and would be removed by a sync. */
+export function countNotOnRoster(names: string[], preset: AlliancePreset): number {
+  const keys = new Set<string>();
+  for (const p of preset.players) {
+    keys.add(normName(p.name));
+    for (const w of p.was ?? []) keys.add(normName(w));
+  }
+  return names.filter((n) => !keys.has(normName(n))).length;
+}
+
 // ─── Live roster from Google Sheets ──────────────────────────────────────────
 
 interface LiveSource {
