@@ -11,6 +11,7 @@ def lab2hex(c):
     return '#%02x%02x%02x' % (r, g, b)
 
 alli = {}          # key -> list of Lab colours
+alli_manual = {}   # same, from manually corrected tiles
 owners = {}
 stats = {}
 for Z in ZONES:
@@ -37,20 +38,40 @@ for Z in ZONES:
     for k, m in enumerate(comps):
         for i in m:
             own[i] = tags[k]
+    # manual readings straight from the video frames override everything (truth/<zone>.txt:
+    # 'C|F x y server:TAG|-', C = city centre, F = cell top-left, zone units)
+    manual = set()
+    tp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'truth', f'{Z}.txt')
+    if os.path.exists(tp):
+        for line in open(tp):
+            p = line.split()
+            if len(p) != 4: continue
+            kind, x, y, t = p[0], float(p[1]), float(p[2]), p[3]
+            for i, a in enumerate(A):
+                hit = (kind == 'C' and a['city'] and a['x'] + a['w'] / 2 == x and a['y'] + a['h'] / 2 == y) or \
+                      (kind == 'F' and not a['city'] and a['x'] == x and a['y'] == y)
+                if hit:
+                    own[i] = None if t == '-' else t; manual.add(i)
     for i, o in enumerate(own):
         if o and o != '?' and col[i] is not None:
-            alli.setdefault(o, []).append(col[i])
+            # colours from manually corrected tiles are only a fallback (their samples may be misplaced)
+            (alli_manual if i in manual else alli).setdefault(o, []).append(col[i])
     owners[Z] = own
     stats[Z] = (sum(1 for o in own if o and o != '?'), sum(1 for o in own if o == '?'), len(A))
 
+for k, v in alli_manual.items():
+    alli.setdefault(k, v)
 keys = sorted(alli, key=lambda k: (int(k.split(':')[0]), k.split(':')[1].lower()))
 index = {k: i for i, k in enumerate(keys)}
+# manual colour fixes (colors.json: {"server:TAG": "#rrggbb"}) for alliances whose sampled colour is off
+cp_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'colors.json')
+COLOR_FIX = json.load(open(cp_)) if os.path.exists(cp_) else {}
 out = {
     'updatedAt': '2026-12-15',
     'source': 'Screen recordings of each warzone in Faction View (Google Drive, Dec 2026); owners read from in-game labels, territory by colour. Estimate (perkiraan).',
     'grid': [ZONES[0:3], ZONES[3:6], ZONES[6:9]],
     'rot': {z: ROT[z] for z in ZONES},
-    'alliances': [{'server': int(k.split(':')[0]), 'tag': k.split(':')[1], 'color': lab2hex(np.median(np.array(alli[k]), 0))} for k in keys],
+    'alliances': [{'server': int(k.split(':')[0]), 'tag': k.split(':')[1], 'color': COLOR_FIX.get(k) or lab2hex(np.median(np.array(alli[k]), 0))} for k in keys],
     'owners': {z: [-1 if o is None else (-2 if o == '?' else index[o]) for o in owners[z]] for z in ZONES},
 }
 json.dump(out, open(sys.argv[1], 'w'), separators=(',', ':'))
