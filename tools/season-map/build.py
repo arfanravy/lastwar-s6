@@ -38,6 +38,19 @@ for Z in ZONES:
     for k, m in enumerate(comps):
         for i in m:
             own[i] = tags[k]
+    # regions where the colour mosaic sits one lattice step off (shift.json): owner(x, y) = colour owner at (x+dx, y+dy)
+    sp_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shift.json')
+    for r in (json.load(open(sp_)).get(Z, []) if os.path.exists(sp_) else []):
+        look = {(a['x'] + a['w'] / 2, a['y'] + a['h'] / 2, a['city']): i for i, a in enumerate(A)}
+        src = list(own)
+        for i, a in enumerate(A):
+            cy = a['y'] + a['h'] / 2
+            if not (r['y0'] <= cy < r['y1']): continue
+            j = look.get((a['x'] + a['w'] / 2 + r['dx'], cy + r['dy'], a['city']))
+            if j is None:   # edge cells have another width: match by overlap
+                tx, ty = a['x'] + a['w'] / 2 + r['dx'], cy + r['dy']
+                j = next((k for k, b in enumerate(A) if b['city'] == a['city'] and b['x'] <= tx < b['x'] + b['w'] and b['y'] <= ty < b['y'] + b['h']), None)
+            own[i] = src[j] if j is not None else '?'
     # manual readings straight from the video frames override everything (truth/<zone>.txt:
     # 'C|F x y server:TAG|-', C = city centre, F = cell top-left, zone units)
     manual = set()

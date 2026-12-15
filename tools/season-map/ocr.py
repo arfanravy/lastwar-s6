@@ -6,6 +6,7 @@ import numpy as np, cv2
 
 TYPES = [('Fishing', 'FG'), ('Village', 'WV'), ('Barrack', 'WB'), ('Assembl', 'WA'), ('Trade', 'TP'),
          ('Console', 'CON'), ('Sanctuary', 'WS'), ('Outpost', 'WO'), ('Altar', 'ALT')]
+KNOWN_TAGS = None  # set of known tags; when set, unknown readings are retried with other settings
 WL = '#0123456789[]abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ '
 
 
@@ -55,10 +56,18 @@ def detect(im):
             b_, g_, r_ = np.median(bg, 0)
             if max(b_, g_, r_) - min(b_, g_, r_) < 35: rib = 'grey'
             elif b_ > r_ + 20 and g_ > r_: rib = 'cyan'
-        up = cv2.resize(band, None, fx=5, fy=5, interpolation=cv2.INTER_CUBIC)
-        bw = np.where(up.min(2) > 165, 0, 255).astype(np.uint8)  # black text on white
-        bw = cv2.copyMakeBorder(bw, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
-        txt = ocr_line(bw)
+        # several binarisations; keep the first whose [TAG] is a known alliance tag
+        txt = None
+        for f, thr in ((5, 165), (6, 175), (4, 195), (6, 195), (4, 150)):
+            up = cv2.resize(band, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
+            bw = np.where(up.min(2) > thr, 0, 255).astype(np.uint8)  # black text on white
+            bw = cv2.copyMakeBorder(bw, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
+            t = ocr_line(bw)
+            if txt is None: txt = t
+            if KNOWN_TAGS is None or rib == 'grey': break
+            mt = re.search(r'\[([^\]]{2,6})\]', t)
+            if mt and mt.group(1) in KNOWN_TAGS:
+                txt = t; break
         m = re.search(r'#?\s*(\d{4})\s*[\[(|]?\s*([^\]\)|]{1,8}?)\s*[\])|]\s*(.*)', txt)
         server = tag = None
         name = txt
