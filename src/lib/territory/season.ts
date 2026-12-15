@@ -145,3 +145,70 @@ for (const a of AREAS) {
   if (a.owner >= 0) z.owned++;
   else if (a.owner === -2) z.unknown++;
 }
+
+// ── Territory blocks: connected tiles of one owner inside one warzone ──
+// Adjacency as in-game: cells sharing an edge, a city and the cells around its
+// intersection, and cities joined by a road.
+
+export interface Block {
+  owner: number;
+  zone: number;
+  tiles: SeasonArea[];
+  /** label anchor (centre of the member tile closest to the block's centroid) */
+  x: number;
+  y: number;
+}
+
+function buildBlocks(): Block[] {
+  const out: Block[] = [];
+  for (const z of ZONES) {
+    const tiles = AREAS.filter((a) => a.zone === z.id);
+    const nb = tiles.map(() => [] as number[]);
+    const link = (i: number, j: number) => {
+      nb[i].push(j);
+      nb[j].push(i);
+    };
+    for (let i = 0; i < tiles.length; i++)
+      for (let j = i + 1; j < tiles.length; j++) {
+        const a = tiles[i];
+        const b = tiles[j];
+        if (!a.city && !b.city) {
+          const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+          const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+          if ((ox === 0 && oy > 0) || (oy === 0 && ox > 0)) link(i, j);
+        } else if (a.city && b.city) {
+          if (Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy) === 100) link(i, j);
+        } else {
+          const c = a.city ? a : b;
+          const f = a.city ? b : a;
+          if (c.cx >= f.x && c.cx <= f.x + f.w && c.cy >= f.y && c.cy <= f.y + f.h) link(i, j);
+        }
+      }
+    const seen = new Set<number>();
+    for (let i = 0; i < tiles.length; i++) {
+      if (seen.has(i) || tiles[i].owner < 0) continue;
+      const own = tiles[i].owner;
+      const mem: SeasonArea[] = [];
+      const st = [i];
+      seen.add(i);
+      while (st.length) {
+        const u = st.pop()!;
+        mem.push(tiles[u]);
+        for (const v of nb[u])
+          if (!seen.has(v) && tiles[v].owner === own) {
+            seen.add(v);
+            st.push(v);
+          }
+      }
+      const mx = mem.reduce((s, t) => s + t.cx, 0) / mem.length;
+      const my = mem.reduce((s, t) => s + t.cy, 0) / mem.length;
+      const anchor = mem.reduce((best, t) =>
+        Math.hypot(t.cx - mx, t.cy - my) < Math.hypot(best.cx - mx, best.cy - my) ? t : best,
+      );
+      out.push({ owner: own, zone: z.id, tiles: mem, x: anchor.cx, y: anchor.cy });
+    }
+  }
+  return out.sort((a, b) => b.tiles.length - a.tiles.length);
+}
+
+export const BLOCKS: Block[] = buildBlocks();
