@@ -143,12 +143,81 @@ interface View {
 }
 
 // ── Tile layer (memoised: panning/zooming only changes the viewBox) ──
-const Tiles = memo(function Tiles({ hl, sel, lang }: { hl: number | null; sel: string | null; lang: Lang }) {
+// ── fill patterns like in Faction View (same colour, different stripes/checks) ──
+function PatternDef({ i }: { i: number }) {
+  const a = ALLIANCES[i];
+  const id = `smp${i}`;
+  const P = 14; // pattern period in map units
+  const c2 = a.color2;
+  switch (a.pattern) {
+    case 'h':
+      return (
+        <pattern id={id} patternUnits="userSpaceOnUse" width={P} height={P}>
+          <rect width={P} height={P} fill={a.color} />
+          <rect width={P} height={P / 2} fill={c2} />
+        </pattern>
+      );
+    case 'v':
+      return (
+        <pattern id={id} patternUnits="userSpaceOnUse" width={P} height={P}>
+          <rect width={P} height={P} fill={a.color} />
+          <rect width={P / 2} height={P} fill={c2} />
+        </pattern>
+      );
+    case 'd':
+      return (
+        <pattern id={id} patternUnits="userSpaceOnUse" width={P} height={P} patternTransform="rotate(-45)">
+          <rect width={P} height={P} fill={a.color} />
+          <rect width={P / 2} height={P} fill={c2} />
+        </pattern>
+      );
+    case 'c':
+      return (
+        <pattern id={id} patternUnits="userSpaceOnUse" width={P * 1.4} height={P * 1.4} patternTransform="rotate(45)">
+          <rect width={P * 1.4} height={P * 1.4} fill={a.color} />
+          <rect width={P * 0.7} height={P * 0.7} fill={c2} />
+          <rect x={P * 0.7} y={P * 0.7} width={P * 0.7} height={P * 0.7} fill={c2} />
+        </pattern>
+      );
+    case 'q':
+      return (
+        <pattern id={id} patternUnits="userSpaceOnUse" width={P * 1.4} height={P * 1.4}>
+          <rect width={P * 1.4} height={P * 1.4} fill={a.color} />
+          <rect width={P * 0.7} height={P * 0.7} fill={c2} />
+          <rect x={P * 0.7} y={P * 0.7} width={P * 0.7} height={P * 0.7} fill={c2} />
+        </pattern>
+      );
+    case 'dm':
+      return (
+        <pattern id={id} patternUnits="userSpaceOnUse" width={P * 1.6} height={P * 1.6}>
+          <rect width={P * 1.6} height={P * 1.6} fill={a.color} />
+          <polygon points={`${P * 0.8},${P * 0.4} ${P * 1.2},${P * 0.8} ${P * 0.8},${P * 1.2} ${P * 0.4},${P * 0.8}`} fill={c2} />
+        </pattern>
+      );
+    case 'ch':
+      return (
+        <pattern id={id} patternUnits="userSpaceOnUse" width={P * 2} height={P}>
+          <rect width={P * 2} height={P} fill={a.color} />
+          <polyline points={`0,${P * 0.75} ${P},${P * 0.25} ${P * 2},${P * 0.75}`} fill="none" stroke={c2} strokeWidth={P * 0.3} />
+        </pattern>
+      );
+    default:
+      return null;
+  }
+}
+const PATTERN_DEFS = (
+  <defs>
+    {ALLIANCES.map((a) => (a.pattern !== 'plain' ? <PatternDef key={a.idx} i={a.idx} /> : null))}
+  </defs>
+);
+
+const Tiles = memo(function Tiles({ hl, sel, lang, patterns }: { hl: number | null; sel: string | null; lang: Lang; patterns: boolean }) {
   const t = S[lang];
   return (
     <g>
       {DRAW_ORDER.map((a) => {
-        const fill = a.owner >= 0 ? ALLIANCES[a.owner].color : undefined;
+        const al = a.owner >= 0 ? ALLIANCES[a.owner] : null;
+        const fill = al ? (patterns && al.pattern !== 'plain' ? `url(#smp${al.idx})` : al.color) : undefined;
         const pad = a.city ? 3 : a.zone === 8153 ? 2 : 1;
         const cls = [
           'sm-a',
@@ -435,7 +504,8 @@ export default function SeasonMap({ lang }: { lang: Lang }) {
                 aria-label="Season 6 map"
               >
                 <rect x={-PAD * 4} y={-PAD * 4} width={MAP_SIZE + PAD * 8} height={MAP_SIZE + PAD * 8} className="sm-bg" />
-                <Tiles hl={hl} sel={sel} lang={lang} />
+                {PATTERN_DEFS}
+                <Tiles hl={hl} sel={sel} lang={lang} patterns={view.s >= 0.3} />
                 {ZONES.map((z) => (
                   <rect
                     key={z.id}

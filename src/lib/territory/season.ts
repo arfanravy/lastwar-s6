@@ -37,11 +37,18 @@ export type Buff = 'coin' | 'food' | 'iron' | 'research' | 'construction' | 'mar
 export const BUFFS: Buff[] = ['coin', 'food', 'iron', 'research', 'construction', 'march'];
 export const SEASON_TYPES: SeasonType[] = ['WS', 'WO', 'WA', 'WB', 'WV', 'TP', 'CON', 'FG', 'ALT', 'CAP'];
 
+/** in-game fill pattern: h/v/d = horizontal/vertical/diagonal stripes, c = diamond checker,
+ *  q = square checker, dm = diamond dots, ch = chevrons, plain = solid */
+export type FillPattern = 'h' | 'v' | 'd' | 'c' | 'q' | 'dm' | 'ch' | 'plain';
+
 export interface SeasonAlliance {
   idx: number;
   server: number;
   tag: string;
   color: string;
+  /** second (pattern) colour */
+  color2: string;
+  pattern: FillPattern;
   key: string;
 }
 
@@ -57,13 +64,17 @@ export const ZONE_SIZE = 1000;
 export const MAP_SIZE = 3000;
 export const SEASON_UPDATED = data.updatedAt;
 
-export const ALLIANCES: SeasonAlliance[] = data.alliances.map((a, idx) => ({
-  idx,
-  server: a.server,
-  tag: a.tag,
-  color: a.color,
-  key: `${a.server}:${a.tag}`,
-}));
+export const ALLIANCES: SeasonAlliance[] = (data.alliances as { server: number; tag: string; color: string; color2?: string; pattern?: string }[]).map(
+  (a, idx) => ({
+    idx,
+    server: a.server,
+    tag: a.tag,
+    color: a.color,
+    color2: a.color2 ?? a.color,
+    pattern: (a.pattern ?? 'plain') as FillPattern,
+    key: `${a.server}:${a.tag}`,
+  }),
+);
 
 const groupOf = (id: number): 'A' | 'B' | null => {
   for (const [g, v] of Object.entries(faction.groups)) if (v.servers.some((s) => s.id === id)) return g as 'A' | 'B';

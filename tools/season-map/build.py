@@ -41,8 +41,9 @@ for Z in ZONES:
     # manual readings straight from the video frames override everything (truth/<zone>.txt:
     # 'C|F x y server:TAG|-', C = city centre, F = cell top-left, zone units)
     manual = set()
-    tp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'truth', f'{Z}.txt')
-    if os.path.exists(tp):
+    for sub in ('ocr', 'truth'):   # OCR re-read first, manual readings win
+      tp = os.path.join(os.path.dirname(os.path.abspath(__file__)), sub, f'{Z}.txt')
+      if os.path.exists(tp):
         for line in open(tp):
             p = line.split()
             if len(p) != 4: continue
@@ -66,12 +67,17 @@ index = {k: i for i, k in enumerate(keys)}
 # manual colour fixes (colors.json: {"server:TAG": "#rrggbb"}) for alliances whose sampled colour is off
 cp_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'colors.json')
 COLOR_FIX = json.load(open(cp_)) if os.path.exists(cp_) else {}
+# fill pattern + two colours per alliance, picked from video swatches (patterns.json: {"server:TAG": {"p": "h", "c1": "#..", "c2": "#.."}})
+pp_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'patterns.json')
+PATTERNS = json.load(open(pp_)) if os.path.exists(pp_) else {}
 out = {
     'updatedAt': '2026-12-15',
     'source': 'Screen recordings of each warzone in Faction View (Google Drive, Dec 2026); owners read from in-game labels, territory by colour. Estimate (perkiraan).',
     'grid': [ZONES[0:3], ZONES[3:6], ZONES[6:9]],
     'rot': {z: ROT[z] for z in ZONES},
-    'alliances': [{'server': int(k.split(':')[0]), 'tag': k.split(':')[1], 'color': COLOR_FIX.get(k) or lab2hex(np.median(np.array(alli[k]), 0))} for k in keys],
+    'alliances': [dict({'server': int(k.split(':')[0]), 'tag': k.split(':')[1],
+                        'color': PATTERNS.get(k, {}).get('c1') or COLOR_FIX.get(k) or lab2hex(np.median(np.array(alli[k]), 0))},
+                       **({'color2': PATTERNS[k]['c2'], 'pattern': PATTERNS[k]['p']} if k in PATTERNS else {})) for k in keys],
     'owners': {z: [-1 if o is None else (-2 if o == '?' else index[o]) for o in owners[z]] for z in ZONES},
 }
 json.dump(out, open(sys.argv[1], 'w'), separators=(',', ':'))
