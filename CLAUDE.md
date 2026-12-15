@@ -16,7 +16,7 @@ npx astro preview --port 4321 --host 127.0.0.1   # serve dist for testing
 Playwright + Chromium are preinstalled (use `--use-angle=swiftshader` for WebGL pages).
 
 ## Structure
-- `src/pages/[lang]/` — `index` (home), `calendar`, `faction-reveal` (3D map + Top 5/THP popup), `season` (guide), `planner` (map planner), `badai` (Storm Manager, React), `map` (redirect), `s6-calendar.ics.ts` (iCal feed).
+- `src/pages/[lang]/` — `index` (home), `calendar`, `faction-reveal` (3D map + Top 5/THP popup), `season` (guide), `planner` (map planner), `wilayah` (full 3×3 season map with owners + #1196 territory planner), `badai` (Storm Manager, React), `map` (redirect), `s6-calendar.ics.ts` (iCal feed).
 - `src/content/guides/{id,en}/season-overview.md` — Season guide; always update **both** languages.
 - `src/components/` — `RainforestMap` (three.js faction map), `SiteBackdrop` (3D background), `PrepChecklist`, `WarTimeRules`, `NextEvents`, `planner/`, `badai/`.
 - `src/lib/` — `calendar.ts` (dates/ICS), `theme.ts` (light/dark), `alliances.ts` (roster import + rename matching), `map3d/`, `backdrop/`, `planner/`.
@@ -32,6 +32,7 @@ Playwright + Chromium are preinstalled (use `--use-angle=swiftshader` for WebGL 
 | Pre-season timer, prep checklist | `src/data/season.json` | in-game |
 | Faction groups/grid | `src/data/faction-reveal.json` | in-game |
 | Checklist icons | `public/icons/prep/*.webp` (96px) | cropped from user screenshots |
+| Full season map owners (`/wilayah/`) | `src/data/season-map.json` (layout in `src/lib/territory/season.ts`) | Faction View videos per server; pipeline in `tools/season-map/` |
 
 ### Updating the MAAX roster ("update data maax")
 - The "Data MAAX" buttons fetch the sheet tab **live in the browser** on click (`loadPreset` in `src/lib/alliances.ts`: `export?format=xlsx&gid=…`, CORS-allowed, ~3 s; rank from fill colour, uncoloured = R3). `maax.json` is only the fallback when Google can't be reached and the store of renames (`was`). So a manual update is only needed to refresh the fallback or record renames.

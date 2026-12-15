@@ -1,0 +1,345 @@
+/* Season 6 full map — every selector scoped under .sm. */
+
+.sm {
+  --sm-bg: #08130d;
+  --sm-free: #335640;
+  --sm-free-core: #426b4e;
+  --sm-unknown: #8b9097;
+  --sm-zone-a: #e36a5f;
+  --sm-zone-b: #4f95ec;
+  --sm-zone-c: #d9b13b;
+  --sm-city-stroke: rgb(0 0 0 / 0.55);
+  --sm-sel: #ffd54a;
+  --sm-label: #ffffff;
+  --sm-label-stroke: rgb(0 0 0 / 0.75);
+  color: var(--text);
+  font-size: 0.92rem;
+  margin-bottom: 28px;
+}
+:root[data-theme='light'] .sm {
+  --sm-bg: #dfe9e2;
+  --sm-free: #a9c9b1;
+  --sm-free-core: #93b99c;
+  --sm-unknown: #a2a7ad;
+  --sm-city-stroke: rgb(0 0 0 / 0.45);
+  --sm-sel: #e11d2a;
+  --sm-label: #ffffff;
+  --sm-label-stroke: rgb(0 0 0 / 0.7);
+}
+
+.sm-note {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 0 0 14px;
+}
+
+.sm-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .sm-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sm-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.sm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.sm-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sm-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.sm-icon,
+.sm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-strong);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.sm-icon {
+  padding: 5px 7px;
+}
+.sm-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.sm-icon:hover:not(:disabled),
+.sm-btn:hover {
+  border-color: var(--forest-400);
+}
+
+.sm-scroll {
+  overflow: auto;
+  max-height: min(88vh, 1100px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--sm-bg);
+  touch-action: pan-x pan-y;
+}
+.sm-pan {
+  cursor: grab;
+}
+.sm-pan:active {
+  cursor: grabbing;
+}
+.sm-svg {
+  display: block;
+  min-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.sm-bg {
+  fill: var(--sm-bg);
+}
+.sm-zone {
+  fill: none;
+  stroke-width: 8;
+  pointer-events: none;
+}
+.sm-zone-A {
+  stroke: var(--sm-zone-a);
+}
+.sm-zone-B {
+  stroke: var(--sm-zone-b);
+}
+.sm-zone-c {
+  stroke: var(--sm-zone-c);
+}
+.sm-a {
+  fill: var(--sm-free);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.sm-a.sm-free.sm-core {
+  fill: var(--sm-free-core);
+}
+.sm-city {
+  stroke: var(--sm-city-stroke);
+  stroke-width: 3;
+}
+.sm-dim .sm-a:not(.sm-on):not(.sm-free) {
+  opacity: 0.22;
+}
+.sm-on {
+  stroke: var(--text-strong);
+  stroke-width: 4;
+}
+.sm-sel {
+  stroke: var(--sm-sel) !important;
+  stroke-width: 7 !important;
+  opacity: 1 !important;
+}
+.sm-zlabel {
+  fill: var(--sm-label);
+  stroke: var(--sm-label-stroke);
+  stroke-width: 10px;
+  paint-order: stroke;
+  font-size: 52px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.sm-hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin: 6px 0 0;
+}
+
+.sm-side {
+  display: grid;
+  gap: 14px;
+}
+.sm-card {
+  padding: 14px 16px;
+}
+.sm-card h3 {
+  font-size: 1rem;
+  margin: 0 0 10px;
+}
+.sm-muted {
+  color: var(--muted);
+  margin: 0;
+}
+.sm-small {
+  font-size: 0.75rem;
+  margin-top: 8px;
+}
+.sm-dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+}
+.sm-dl dt {
+  color: var(--muted);
+}
+.sm-dl dd {
+  margin: 0;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.sm-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text-strong);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+}
+.sm-sw {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex: none;
+  border: 1px solid rgb(0 0 0 / 0.35);
+}
+.sm-sw-free {
+  background: var(--sm-free);
+}
+.sm-sw-unknown {
+  background: var(--sm-unknown);
+}
+.sm-sw-a {
+  background: none;
+  border: 2px solid var(--sm-zone-a);
+}
+.sm-sw-b {
+  background: none;
+  border: 2px solid var(--sm-zone-b);
+}
+.sm-sw-c {
+  background: none;
+  border: 2px solid var(--sm-zone-c);
+}
+
+.sm-filters {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.sm select,
+.sm-search input {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+.sm-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.sm-search input {
+  width: 100%;
+}
+.sm-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.sm-hlinfo {
+  font-size: 0.82rem;
+  margin: 0 0 8px;
+  line-height: 1.5;
+}
+.sm-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 420px;
+  overflow: auto;
+  display: grid;
+  gap: 2px;
+}
+.sm-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.sm-row:hover {
+  background: var(--surface-2);
+}
+.sm-row-on {
+  border-color: var(--forest-400);
+  background: var(--surface-2);
+}
+.sm-tag {
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.sm-tag small,
+.sm-num small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.sm-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.sm-zones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.sm-zones li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+}

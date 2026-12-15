@@ -1,0 +1,79 @@
+"""Merge tags + components into the site data file and render check images.
+usage: python3 -I build.py <out.json>   (run in work/)"""
+import os, sys, json, numpy as np, cv2
+ZONES = ['1297', '1314', '1196', '1212', '8153', '1200', '1281', '1276', '1271']
+GRID = {z: (i % 3, i // 3) for i, z in enumerate(ZONES)}
+ROT = {'1297': 270, '1314': 180, '1196': 0, '1212': 90, '1200': 270, '1281': 180, '1276': 0, '1271': 90, '8153': 0}
+
+def lab2hex(c):
+    L = np.uint8([[[np.clip(c[0] * 255 / 100, 0, 255), np.clip(c[1] + 128, 0, 255), np.clip(c[2] + 128, 0, 255)]]])
+    b, g, r = cv2.cvtColor(L, cv2.COLOR_LAB2BGR)[0, 0]
+    return '#%02x%02x%02x' % (r, g, b)
+
+alli = {}          # key -> list of Lab colours
+owners = {}
+stats = {}
+for Z in ZONES:
+    s = json.load(open(f's{Z}.json')); c = json.load(open(f'c{Z}.json'))
+    A = s['areas']; comps = c['comps']; cl = c['cluster']; col = c['col']
+    tags = {}
+    for line in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tags', f'{Z}.txt')):
+        p = line.split()
+        if len(p) == 3:
+            tags[int(p[0])] = None if p[1] == '-' else f'{p[1]}:{p[2]}'
+    # propagate to untagged components: same colour cluster, else nearest tagged colour
+    compcol = [np.median(np.array([col[i] for i in m if col[i] is not None]), 0) for m in comps]
+    ccl = [cl[m[0]] for m in comps]
+    for k in range(len(comps)):
+        if k in tags: continue
+        same = [tags[j] for j in tags if ccl[j] == ccl[k] and tags[j]]
+        if same:
+            vals, cnts = np.unique(same, return_counts=True)
+            if cnts.max() >= 0.7 * len(same):
+                tags[k] = vals[cnts.argmax()]; continue
+        best = min(((np.linalg.norm(compcol[k] - compcol[j]), tags[j]) for j in tags if tags[j]), default=(99, None))
+        tags[k] = best[1] if best[0] < 8 else '?'
+    own = [None] * len(A)
+    for k, m in enumerate(comps):
+        for i in m:
+            own[i] = tags[k]
+    for i, o in enumerate(own):
+        if o and o != '?' and col[i] is not None:
+            alli.setdefault(o, []).append(col[i])
+    owners[Z] = own
+    stats[Z] = (sum(1 for o in own if o and o != '?'), sum(1 for o in own if o == '?'), len(A))
+
+keys = sorted(alli, key=lambda k: (int(k.split(':')[0]), k.split(':')[1].lower()))
+index = {k: i for i, k in enumerate(keys)}
+out = {
+    'updatedAt': '2026-12-15',
+    'source': 'Screen recordings of each warzone in Faction View (Google Drive, Dec 2026); owners read from in-game labels, territory by colour. Estimate (perkiraan).',
+    'grid': [ZONES[0:3], ZONES[3:6], ZONES[6:9]],
+    'rot': {z: ROT[z] for z in ZONES},
+    'alliances': [{'server': int(k.split(':')[0]), 'tag': k.split(':')[1], 'color': lab2hex(np.median(np.array(alli[k]), 0))} for k in keys],
+    'owners': {z: [-1 if o is None else (-2 if o == '?' else index[o]) for o in owners[z]] for z in ZONES},
+}
+json.dump(out, open(sys.argv[1], 'w'), separators=(',', ':'))
+print('alliances', len(keys))
+for z in ZONES: print(z, 'owned', stats[z][0], 'unknown', stats[z][1], 'of', stats[z][2])
+
+# check render: 3x3 zones, 1 px/unit /3
+S = 600
+img = np.full((3 * S, 3 * S, 3), 40, np.uint8)
+for z in ZONES:
+    s = json.load(open(f's{z}.json')); A = s['areas']
+    gx, gy = GRID[z]
+    k = S / 1000
+    order = [i for i in range(len(A)) if not A[i]['city']] + [i for i in range(len(A)) if A[i]['city']]
+    for i in order:
+        a = A[i]; o = out['owners'][z][i]
+        if o >= 0:
+            h = out['alliances'][o]['color']; bgr = (int(h[5:7], 16), int(h[3:5], 16), int(h[1:3], 16))
+        else:
+            bgr = (60, 95, 60) if o == -1 else (110, 110, 110)
+        x0 = int(gx * S + a['x'] * k); y0 = int(gy * S + a['y'] * k)
+        x1 = int(gx * S + (a['x'] + a['w']) * k); y1 = int(gy * S + (a['y'] + a['h']) * k)
+        cv2.rectangle(img, (x0 + 1, y0 + 1), (x1 - 1, y1 - 1), bgr, -1)
+        if a['city']: cv2.rectangle(img, (x0, y0), (x1, y1), (20, 40, 70), 1)
+    cv2.putText(img, z, (gx * S + 6, gy * S + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+cv2.imwrite('final.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 85])

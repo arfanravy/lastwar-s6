@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import SeasonMap from '../../components/territory/SeasonMap.tsx';
 import TerritoryMap from '../../components/territory/TerritoryMap.tsx';
 import type { Lang } from '../../config';
 import { langPaths } from '../../i18n/ui';
@@ -9,14 +10,18 @@ export const getStaticPaths = langPaths;
 const lang = Astro.params.lang as Lang;
 const copy = {
   id: {
-    title: 'Peta Wilayah Aliansi #1196',
-    lead: 'Rencanakan wilayah tiap aliansi di warzone #1196: tandai area, buat jalur ekspansi bernomor, dan lihat total area serta buff per aliansi. Data tersimpan di browser kamu.',
-    loading: 'Memuat peta wilayah…',
+    title: 'Peta Wilayah Season 6',
+    lead: 'Peta penuh 9 warzone (3×3) Season 6 dengan pemilik tiap petak menurut rekaman Faction View: siapa menguasai apa di #1196, server tetangga, dan pusat #8153.',
+    loading: 'Memuat peta…',
+    plannerTitle: 'Perencana wilayah #1196',
+    plannerLead: 'Rencanakan wilayah tiap aliansi di warzone #1196: tandai area, buat jalur ekspansi bernomor, dan lihat total area serta buff per aliansi. Data tersimpan di browser kamu.',
   },
   en: {
-    title: 'Alliance Territory Map #1196',
-    lead: 'Plan each alliance’s territory in warzone #1196: assign areas, draw numbered expansion paths and see area and buff totals per alliance. Data stays in your browser.',
-    loading: 'Loading territory map…',
+    title: 'Season 6 Territory Map',
+    lead: 'Full map of all 9 warzones (3×3) of Season 6 with the owner of every tile from Faction View recordings: who holds what in #1196, the neighbouring servers and the #8153 centre.',
+    loading: 'Loading map…',
+    plannerTitle: 'Territory planner #1196',
+    plannerLead: 'Plan each alliance’s territory in warzone #1196: assign areas, draw numbered expansion paths and see area and buff totals per alliance. Data stays in your browser.',
   },
 }[lang];
 ---
@@ -27,7 +32,21 @@ const copy = {
     <h1>{copy.title}</h1>
     <p>{copy.lead}</p>
   </header>
+  <SeasonMap client:only="react" lang={lang}>
+    <p slot="fallback" class="card" style="color: var(--muted)">{copy.loading}</p>
+  </SeasonMap>
+
+  <header class="page-head planner-head" id="planner">
+    <h2>{copy.plannerTitle}</h2>
+    <p>{copy.plannerLead}</p>
+  </header>
   <TerritoryMap client:only="react" lang={lang}>
     <p slot="fallback" class="card" style="color: var(--muted)">{copy.loading}</p>
   </TerritoryMap>
 </Base>
+
+<style>
+  .planner-head {
+    margin-top: 40px;
+  }
+</style>
