@@ -27,14 +27,6 @@
   --sm-label-stroke: rgb(0 0 0 / 0.7);
 }
 
-.sm-note {
-  background: var(--warn-bg);
-  border: 1px solid var(--warn-border);
-  border-radius: 10px;
-  padding: 10px 14px;
-  margin: 0 0 14px;
-}
-
 .sm-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;

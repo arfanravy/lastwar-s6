@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as RPointerEvent, ReactElement } from 'react';
 import { ChevronDown, ChevronUp, Maximize2, Minus, Plus, Search, X } from 'lucide-react';
 import type { Lang } from '../../config';
-import { ALLIANCES, AREAS, BLOCKS, DRAW_ORDER, MAP_SIZE, SEASON_UPDATED, STATS, ZONES, ZONE_SIZE, ZONE_STATS } from '../../lib/territory/season';
+import { ALLIANCES, AREAS, BLOCKS, DRAW_ORDER, MAP_SIZE, STATS, ZONES, ZONE_SIZE, ZONE_STATS } from '../../lib/territory/season';
 import type { SeasonArea, SeasonType } from '../../lib/territory/season';
 import './season.css';
 
@@ -14,7 +14,6 @@ const TILE_LABELS_AT = 0.85; // from this zoom on, every tile gets its own label
 
 const S = {
   id: {
-    note: `Data dari rekaman layar Faction View tiap warzone (${SEASON_UPDATED}). Pemilik dibaca dari label in-game, sebagian batas wilayah dari warna di video — perkiraan, beberapa petak bisa keliru. Abu-abu = dikuasai tapi pemiliknya belum terbaca.`,
     zoomIn: 'Perbesar',
     zoomOut: 'Perkecil',
     fit: 'Tampilkan semua',
@@ -59,7 +58,6 @@ const S = {
     } as Record<SeasonType, string>,
   },
   en: {
-    note: `Data from Faction View screen recordings of each warzone (${SEASON_UPDATED}). Owners read from in-game labels, some borders from the colours in the video — an estimate, some tiles may be wrong. Grey = claimed but owner not read yet.`,
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
     fit: 'Show all',
@@ -400,8 +398,6 @@ export default function SeasonMap({ lang }: { lang: Lang }) {
 
   return (
     <div className="sm">
-      <p className="sm-note">{t.note}</p>
-
       <div className="sm-layout">
         <section className="sm-mapcol">
           <div
