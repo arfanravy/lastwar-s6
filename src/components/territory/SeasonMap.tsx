@@ -2,8 +2,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as RPointerEvent, ReactElement } from 'react';
 import { ChevronDown, ChevronUp, Maximize2, Minus, Plus, Search, X } from 'lucide-react';
 import type { Lang } from '../../config';
-import { ALLIANCES, AREAS, BLOCKS, DRAW_ORDER, MAP_SIZE, STATS, ZONES, ZONE_SIZE, ZONE_STATS } from '../../lib/territory/season';
+import { ALLIANCES, AREAS, BLOCKS, BUFFS, DRAW_ORDER, MAP_SIZE, SEASON_TYPES, STATS, ZONES, ZONE_SIZE, ZONE_STATS } from '../../lib/territory/season';
 import type { SeasonArea, SeasonType } from '../../lib/territory/season';
+import { buffNames } from './i18n';
 import './season.css';
 
 const HOME = 1196;
@@ -40,6 +41,13 @@ const S = {
     legendUnknown: 'Dikuasai, pemilik belum terbaca',
     hint: 'Scroll / cubit untuk zoom, seret untuk menggeser. Zoom lebih dekat untuk melihat tipe, level, dan pemilik tiap petak.',
     none: 'Tidak ada aliansi yang cocok.',
+    summary: 'Ringkasan aliansi',
+    total: 'Total',
+    influence: 'Influence',
+    blocks: 'Blok',
+    blocksWarn: 'Wilayah terpisah dalam satu warzone: di game wilayah harus bersambung.',
+    buffNote: 'Buff & Influence: perkiraan (data peta cpt-hedge.com, belum terkonfirmasi in-game); petak #8153 belum termasuk.',
+    summaryHint: 'Ikut filter server/tag di atas. Klik baris untuk menyorot wilayahnya di peta.',
     factionA: 'Batas warzone faksi Deepwood',
     factionB: 'Batas warzone faksi Wetland (kita)',
     centre: 'Pusat',
@@ -84,6 +92,13 @@ const S = {
     legendUnknown: 'Claimed, owner not read',
     hint: 'Scroll / pinch to zoom, drag to pan. Zoom in to see the type, level and owner of every tile.',
     none: 'No matching alliance.',
+    summary: 'Alliance summary',
+    total: 'Total',
+    influence: 'Influence',
+    blocks: 'Blocks',
+    blocksWarn: 'Split territory inside one warzone: in-game territory must be connected.',
+    buffNote: 'Buffs & Influence: estimate (cpt-hedge.com map data, not confirmed in-game); #8153 tiles not included.',
+    summaryHint: 'Follows the server/tag filter above. Click a row to highlight its territory on the map.',
     factionA: 'Deepwood faction warzone border',
     factionB: 'Wetland faction (ours) warzone border',
     centre: 'Centre',
@@ -107,6 +122,8 @@ const TYPE_ORDER: SeasonType[] = ['WS', 'WO', 'WA', 'WB', 'WV', 'TP', 'CON', 'FG
 const ZONE_GROUP = new Map(ZONES.map((z) => [z.id, z.group]));
 const HOME_IDX = ALLIANCES.findIndex((a) => a.server === HOME && a.tag === HOME_TAG);
 const keyOf = (a: SeasonArea) => `${a.zone}:${a.i}`;
+/** type columns that at least one alliance holds */
+const OWNED_TYPES = SEASON_TYPES.filter((ty) => STATS.some((st) => st.types[ty]));
 const AREA_BY_KEY = new Map(AREAS.map((a) => [keyOf(a), a]));
 
 function typeName(t: SeasonType, zone: number, lang: Lang): string {
@@ -610,6 +627,67 @@ export default function SeasonMap({ lang }: { lang: Lang }) {
             </ul>
           </div>
         </aside>
+      </div>
+
+      <div className="card sm-summary">
+        <h3>{t.summary}</h3>
+        <p className="sm-muted sm-small">{t.summaryHint}</p>
+        <div className="sm-tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{t.alliances}</th>
+                <th>{t.total}</th>
+                {OWNED_TYPES.map((ty) => (
+                  <th key={ty} title={t.types[ty]}>
+                    {ty}
+                  </th>
+                ))}
+                {BUFFS.map((b) => (
+                  <th key={b}>{buffNames[lang][b]}</th>
+                ))}
+                <th>{t.influence}</th>
+                <th>{t.blocks}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map(({ a, s: st }) => {
+                const split = st.blocks > Object.keys(st.byZone).length;
+                return (
+                  <tr
+                    key={a.key}
+                    className={hl === a.idx ? 'sm-tr-on' : ''}
+                    onClick={() => {
+                      pickAlliance(a.idx);
+                      wrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }}
+                  >
+                    <td>
+                      <i className="sm-sw" style={{ background: a.color }} /> <small>#{a.server}</small> <b>{a.tag}</b>
+                    </td>
+                    <td>
+                      <b>{st.total}</b>
+                    </td>
+                    {OWNED_TYPES.map((ty) => (
+                      <td key={ty}>{st.types[ty] ?? 0}</td>
+                    ))}
+                    {BUFFS.map((b) => (
+                      <td key={b}>{st.buffs[b] ? `+${+st.buffs[b]!.toFixed(1)}%` : '–'}</td>
+                    ))}
+                    <td>{st.influence ? st.influence.toLocaleString(lang) : '–'}</td>
+                    <td className={split ? 'sm-warn' : ''} title={split ? t.blocksWarn : undefined}>
+                      {st.blocks}
+                      {split ? ' ⚠' : ''}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="sm-muted sm-small">
+          ⚠ {t.blocksWarn} {t.buffNote}
+        </p>
       </div>
     </div>
   );

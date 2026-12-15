@@ -27,7 +27,15 @@ export interface SeasonArea {
   city: boolean;
   /** index into ALLIANCES; -1 = unclaimed, -2 = claimed but owner not read */
   owner: number;
+  /** buff and influence (outer warzones, from territory-1196.json) */
+  buff?: Buff;
+  pct?: number;
+  influence?: number;
 }
+
+export type Buff = 'coin' | 'food' | 'iron' | 'research' | 'construction' | 'march';
+export const BUFFS: Buff[] = ['coin', 'food', 'iron', 'research', 'construction', 'march'];
+export const SEASON_TYPES: SeasonType[] = ['WS', 'WO', 'WA', 'WB', 'WV', 'TP', 'CON', 'FG', 'ALT', 'CAP'];
 
 export interface SeasonAlliance {
   idx: number;
@@ -66,7 +74,7 @@ export const ZONES: Zone[] = data.grid.flatMap((row, r) =>
   row.map((id, c) => ({ id: Number(id), col: c, row: r, group: groupOf(Number(id)) })),
 );
 
-type Raw = { t: string; lv: number; x: number; y: number; w: number; h: number };
+type Raw = { t: string; lv: number; x: number; y: number; w: number; h: number; b?: string; p?: number; inf?: number };
 
 function rotate(a: Raw, deg: number): Raw {
   const { x, y, w, h } = a;
@@ -116,6 +124,9 @@ export const AREAS: SeasonArea[] = ZONES.flatMap((z) => {
       cy: y + a.h / 2,
       city: !['FG', 'WS', 'ALT', 'CAP'].includes(type),
       owner: own[i] ?? -1,
+      buff: a.b as Buff | undefined,
+      pct: a.p,
+      influence: a.inf,
     };
   });
 });
@@ -127,15 +138,23 @@ export interface AllianceStats {
   total: number;
   cities: number;
   byZone: Record<number, number>;
+  types: Partial<Record<SeasonType, number>>;
+  buffs: Partial<Record<Buff, number>>;
+  influence: number;
+  /** separate territory blocks (filled in after BLOCKS is built) */
+  blocks: number;
 }
 
-export const STATS: AllianceStats[] = ALLIANCES.map(() => ({ total: 0, cities: 0, byZone: {} }));
+export const STATS: AllianceStats[] = ALLIANCES.map(() => ({ total: 0, cities: 0, byZone: {}, types: {}, buffs: {}, influence: 0, blocks: 0 }));
 for (const a of AREAS) {
   if (a.owner < 0) continue;
   const s = STATS[a.owner];
   s.total++;
   if (a.city) s.cities++;
   s.byZone[a.zone] = (s.byZone[a.zone] ?? 0) + 1;
+  s.types[a.type] = (s.types[a.type] ?? 0) + 1;
+  if (a.buff && a.pct) s.buffs[a.buff] = (s.buffs[a.buff] ?? 0) + a.pct;
+  s.influence += a.influence ?? 0;
 }
 
 export const ZONE_STATS: Record<number, { owned: number; unknown: number; total: number }> = {};
@@ -212,3 +231,4 @@ function buildBlocks(): Block[] {
 }
 
 export const BLOCKS: Block[] = buildBlocks();
+for (const b of BLOCKS) STATS[b.owner].blocks++;
