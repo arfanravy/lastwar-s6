@@ -20,3 +20,12 @@ Needs `pip install opencv-python-headless numpy` and ffmpeg. Run everything from
 
 Layouts: outer warzones = `territory-1196.json` rotated (see `ROT` in `sample.py`/`season.ts`);
 #8153 = 20×20 cells of 50 units (ring of Fishing Grounds lv 5–7, altars, 2×2 capital).
+
+## Update from screenshots (16 Dec 2026)
+Folder with `<server>-b<row 1-5>-k<col 1-3>.jpg` Faction View screenshots (2560×1440), 15 per warzone:
+1. `python3 -I shots_ocr.py <imgdir> det <zone>...` → OCR of every label; for #8153 also `shots_level.py <imgdir> det 8153` (badge level 5/6/7).
+2. `python3 -I shots_place.py det <work> r<zone>.json <zone>` (for 8153 set `H0FILE=r1196.json`) → one shared homography,
+   a translation per screenshot (near the b/k grid position), votes per tile. Check with `shots_check.py`.
+3. `python3 -I shots_merge.py <work> . <zone>...` → `shots/<zone>.txt`; conflicting tiles are listed — confirm them by eye
+   into `shotsfix/<zone>.txt`. New tags go in `newtags.json`.
+4. `build.py` applies ocr → truth → shots → shotsfix (newest wins).

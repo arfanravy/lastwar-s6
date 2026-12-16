@@ -6,6 +6,7 @@ import numpy as np, cv2
 
 TYPES = [('Fishing', 'FG'), ('Village', 'WV'), ('Barrack', 'WB'), ('Assembl', 'WA'), ('Trade', 'TP'),
          ('Console', 'CON'), ('Sanctuary', 'WS'), ('Outpost', 'WO'), ('Altar', 'ALT')]
+BAND_W = 330      # label band width in px (screenshots at 2560 px use a wider band)
 KNOWN_TAGS = None  # set of known tags; when set, unknown readings are retried with other settings
 WL = '#0123456789[]abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ '
 
@@ -17,12 +18,15 @@ def badges(im):
     for kind, m in (('city', (h >= 6) & (h <= 26) & (s > 170) & (v > 190)),
                     ('cell', (h >= 135) & (h <= 162) & (s > 140) & (v > 160))):
         m = m.astype(np.uint8) * 255
-        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
-        n, lab, st, cen = cv2.connectedComponentsWithStats(m, 8)
-        for i in range(1, n):
-            x, y, w, hh, a = st[i]
-            if 18 <= w <= 46 and 20 <= hh <= 50 and 0.8 <= hh / w <= 1.6 and a >= 0.45 * w * hh:
-                out.append((kind, x, y, w, hh))
+        found = []
+        # closed mask joins a badge's own pixels; the raw mask keeps a badge apart from same-coloured fills
+        for mm in (cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)), m):
+            n, lab, st, cen = cv2.connectedComponentsWithStats(mm, 8)
+            for i in range(1, n):
+                x, y, w, hh, a = st[i]
+                if 18 <= w <= 46 and 20 <= hh <= 50 and 0.8 <= hh / w <= 1.6 and a >= 0.45 * w * hh:
+                    if not any(abs(x - fx) < 12 and abs(y - fy) < 12 for fx, fy in found):
+                        found.append((x, y)); out.append((kind, x, y, w, hh))
     return out
 
 
@@ -35,9 +39,13 @@ def ocr_line(img):
 def detect(im):
     res = []
     H, W = im.shape[:2]
-    for kind, x, y, w, h in badges(im):
+    allb = badges(im)
+    for kind, x, y, w, h in allb:
         cy = y + h // 2
-        x0, x1 = x + w + 1, min(W, x + w + 330)
+        x0, x1 = x + w + 1, min(W, x + w + BAND_W)
+        # stop at the next badge on the same row (labels sit close together in #8153)
+        nxt = [bx for _, bx, by, bw, bh in allb if bx > x + w and abs(by + bh // 2 - cy) < 15]
+        if nxt: x1 = min(x1, min(nxt) - 3)
         y0, y1 = max(0, cy - 13), min(H, cy + 13)
         band = im[y0:y1, x0:x1]
         if band.size == 0:

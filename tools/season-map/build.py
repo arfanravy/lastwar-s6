@@ -54,7 +54,8 @@ for Z in ZONES:
     # manual readings straight from the video frames override everything (truth/<zone>.txt:
     # 'C|F x y server:TAG|-', C = city centre, F = cell top-left, zone units)
     manual = set()
-    for sub in ('ocr', 'truth'):   # OCR re-read first, manual readings win
+    # shots/<zone>.txt = reading of the newest screenshots: applied last, so it wins; older readings fill the rest
+    for sub in ('ocr', 'truth', 'shots', 'shotsfix'):
       tp = os.path.join(os.path.dirname(os.path.abspath(__file__)), sub, f'{Z}.txt')
       if os.path.exists(tp):
         for line in open(tp):
@@ -66,8 +67,9 @@ for Z in ZONES:
                       (kind == 'F' and not a['city'] and a['x'] == x and a['y'] == y)
                 if hit:
                     own[i] = None if t == '-' else t; manual.add(i)
-    for i, a in enumerate(A):   # altars in #8153 are never owned (grey labels in every frame)
-        if a['t'] == 'ALT': own[i] = None
+    if not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shots', f'{Z}.txt')):
+        for i, a in enumerate(A):   # Dec 15 videos: altars in #8153 were never owned (grey labels)
+            if a['t'] == 'ALT': own[i] = None
     for i, o in enumerate(own):
         if o and o != '?' and col[i] is not None:
             # colours from manually corrected tiles are only a fallback (their samples may be misplaced)
@@ -77,6 +79,10 @@ for Z in ZONES:
 
 for k, v in alli_manual.items():
     alli.setdefault(k, v)
+# owners seen without any colour sample (e.g. only on tiles with no sample): neutral placeholder colour
+for Z in ZONES:
+    for o in owners[Z]:
+        if o and o != '?' and o not in alli: alli[o] = [np.array([62.0, 0.0, 0.0])]
 keys = sorted(alli, key=lambda k: (int(k.split(':')[0]), k.split(':')[1].lower()))
 index = {k: i for i, k in enumerate(keys)}
 # manual colour fixes (colors.json: {"server:TAG": "#rrggbb"}) for alliances whose sampled colour is off
@@ -86,8 +92,8 @@ COLOR_FIX = json.load(open(cp_)) if os.path.exists(cp_) else {}
 pp_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'patterns.json')
 PATTERNS = json.load(open(pp_)) if os.path.exists(pp_) else {}
 out = {
-    'updatedAt': '2026-12-15',
-    'source': 'Screen recordings of each warzone in Faction View (Google Drive, Dec 2026); owners read from in-game labels, territory by colour. Estimate (perkiraan).',
+    'updatedAt': '2026-12-16',
+    'source': 'Faction View screenshots of every warzone (Google Drive, 16 Dec 2026), labels read by OCR; older screen recordings (15 Dec) fill the few tiles not covered.',
     'grid': [ZONES[0:3], ZONES[3:6], ZONES[6:9]],
     'rot': {z: ROT[z] for z in ZONES},
     'alliances': [dict({'server': int(k.split(':')[0]), 'tag': k.split(':')[1],
