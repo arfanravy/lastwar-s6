@@ -251,6 +251,22 @@ function nowText(lang: 'id' | 'en', now: number): string {
   );
 }
 
+/**
+ * Prompt for the local chat (`npm run dev`, tools/local-chat.mjs), which runs
+ * Claude Code on the owner's computer instead of calling the API: same rules
+ * and knowledge, with the conversation written out as one prompt.
+ */
+export function localPrompt(body: { lang?: unknown; messages?: unknown }) {
+  const messages = clean(body?.messages);
+  if (!messages) return null;
+  const lang: 'id' | 'en' = body.lang === 'en' ? 'en' : 'id';
+  const system = `${INSTRUCTIONS}${knowledge()}\n\n${nowText(lang, Date.now())}`;
+  const last = messages[messages.length - 1].content;
+  const earlier = messages.slice(0, -1).map((m) => `${m.role === 'user' ? 'Pengunjung' : 'Kamu'}: ${m.content}`);
+  const prompt = earlier.length ? `Percakapan sebelumnya:\n\n${earlier.join('\n\n')}\n\nPesan terbaru pengunjung:\n${last}` : last;
+  return { lang, system, prompt };
+}
+
 const ERRORS = {
   id: {
     off: 'Chat belum aktif. Admin perlu menyambungkan situs ke Claude dulu.',

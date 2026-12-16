@@ -2,6 +2,7 @@
 import { defineConfig } from 'astro/config';
 
 import react from '@astrojs/react';
+import localChat from './tools/local-chat/index.mjs';
 
 export default defineConfig({
   // Ganti jika nanti memakai custom domain
@@ -16,5 +17,6 @@ export default defineConfig({
     },
   },
 
-  integrations: [react()],
+  // localChat: chat box answered by Claude Code on this computer (`npm run dev` only)
+  integrations: [react(), localChat()],
 });

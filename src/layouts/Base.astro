@@ -132,7 +132,8 @@ const themeCopy = {
       </div>
     </footer>
 
-    <ChatWidget lang={lang} />
+    {/* Chat: local dev (Claude Code on this computer) or online once PUBLIC_CHAT_ONLINE=true */}
+    {(import.meta.env.DEV || import.meta.env.PUBLIC_CHAT_ONLINE === 'true') && <ChatWidget lang={lang} />}
 
     <script>
       import { startTimers } from '../lib/timers';
