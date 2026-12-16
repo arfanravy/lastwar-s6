@@ -1,21 +1,31 @@
 // AI chat for the floating chat box on every page (src/components/ChatWidget.astro).
 // Vercel Function: POST /api/chat with {lang, messages: [{role, content}]}; the
-// answer streams back as plain text. Needs ANTHROPIC_API_KEY in the Vercel
-// project settings; CHAT_MODEL optionally overrides the model.
+// answer streams back as plain text. Plain fetch to the Claude API, no SDK.
+//
+// No API key: Workload Identity Federation. Vercel puts a signed OIDC token on
+// every function request (x-vercel-oidc-token); we trade it at Anthropic's
+// token endpoint for a short-lived access token. Vercel env vars (IDs, not
+// secrets): ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID, optional
+// ANTHROPIC_SERVICE_ACCOUNT_ID / ANTHROPIC_WORKSPACE_ID; CHAT_MODEL overrides
+// the model.
 //
 // The bot only knows what this site knows: the Season guide, the calendar and
 // the data files are read from the repo on a cold start and sent as a cached
 // system prompt. Data files are listed in vercel.json (includeFiles).
-import Anthropic from '@anthropic-ai/sdk';
 import { readFileSync } from 'node:fs';
 
+const API = process.env.CHAT_API_BASE_URL || 'https://api.anthropic.com'; // override only for local tests
 const MODEL = process.env.CHAT_MODEL || 'claude-opus-5-5';
 const MAX_TURNS = 12; // messages kept from the conversation
 const MAX_USER_CHARS = 1000;
 const MAX_ASSISTANT_CHARS = 6000;
 const RATE_LIMIT = { max: 20, windowMs: 10 * 60_000 }; // per IP, per warm instance
-
-const client = new Anthropic();
+const FEDERATION = {
+  rule: process.env.ANTHROPIC_FEDERATION_RULE_ID,
+  org: process.env.ANTHROPIC_ORGANIZATION_ID,
+  serviceAccount: process.env.ANTHROPIC_SERVICE_ACCOUNT_ID,
+  workspace: process.env.ANTHROPIC_WORKSPACE_ID,
+};
 
 // ---------- knowledge from the repo ----------
 const file = (url: URL) => readFileSync(url, 'utf8');
@@ -243,7 +253,7 @@ function nowText(lang: 'id' | 'en', now: number): string {
 
 const ERRORS = {
   id: {
-    off: 'Chat belum aktif. Admin perlu memasang API key dulu.',
+    off: 'Chat belum aktif. Admin perlu menyambungkan situs ke Claude dulu.',
     busy: 'Terlalu banyak pertanyaan. Coba lagi beberapa menit lagi.',
     bad: 'Pesan tidak valid.',
     fail: 'Maaf, bot sedang gangguan. Coba lagi sebentar lagi.',
@@ -251,7 +261,7 @@ const ERRORS = {
     cut: '… (jawaban terpotong)',
   },
   en: {
-    off: 'Chat is not enabled yet. The admin needs to add an API key.',
+    off: 'Chat is not enabled yet. The admin still needs to connect the site to Claude.',
     busy: 'Too many questions. Please try again in a few minutes.',
     bad: 'Invalid message.',
     fail: 'Sorry, the bot is having trouble. Please try again shortly.',
@@ -262,6 +272,79 @@ const ERRORS = {
 
 const jsonError = (status: number, error: string) =>
   new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+
+// ---------- Workload Identity Federation (no API key) ----------
+// Vercel OIDC token → POST /v1/oauth/token (jwt-bearer grant) → access token,
+// cached per warm instance until 2 minutes before it expires.
+let access: { token: string; expiresAt: number } | null = null;
+let exchanging: Promise<string> | null = null;
+
+async function accessToken(oidcToken: string, force = false): Promise<string> {
+  if (!force && access && access.expiresAt - 120_000 > Date.now()) return access.token;
+  exchanging ??= exchange(oidcToken).finally(() => (exchanging = null));
+  return exchanging;
+}
+
+async function exchange(oidcToken: string): Promise<string> {
+  const res = await fetch(`${API}/v1/oauth/token`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { 'content-type': 'application/json', 'anthropic-beta': 'oauth-2025-04-20,oidc-federation-2026-04-01' },
+    body: JSON.stringify({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: oidcToken,
+      federation_rule_id: FEDERATION.rule,
+      organization_id: FEDERATION.org,
+      ...(FEDERATION.serviceAccount && { service_account_id: FEDERATION.serviceAccount }),
+      ...(FEDERATION.workspace && { workspace_id: FEDERATION.workspace }),
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    // Log only the standard OAuth error fields: the body could echo the assertion.
+    throw new Error(`token exchange ${res.status} (request-id ${res.headers.get('request-id')}): ${data.error ?? ''} ${data.error_description ?? ''}`);
+  }
+  access = { token: data.access_token, expiresAt: Date.now() + Number(data.expires_in || 600) * 1000 };
+  return access.token;
+}
+
+// ---------- Claude Messages API (streaming, server-sent events) ----------
+function callClaude(token: string, payload: object, signal: AbortSignal) {
+  return fetch(`${API}/v1/messages`, {
+    method: 'POST',
+    signal,
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${token}`,
+      'anthropic-version': '2026-10-21',
+      'anthropic-beta': 'oauth-2025-04-20,server-side-fallback-2026-07-01',
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Yields the parsed `data:` JSON of each server-sent event. */
+async function* sseEvents(body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    buf += decoder.decode(value, { stream: !done });
+    let cut: number;
+    while ((cut = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, cut);
+      buf = buf.slice(cut + 2);
+      const data = block
+        .split('\n')
+        .filter((l) => l.startsWith('data:'))
+        .map((l) => l.slice(5).trimStart())
+        .join('\n');
+      if (data) yield JSON.parse(data);
+    }
+    if (done) return;
+  }
+}
 
 export async function POST(request: Request): Promise<Response> {
   let body: { lang?: unknown; messages?: unknown };
@@ -278,7 +361,8 @@ export async function POST(request: Request): Promise<Response> {
   if (origin && new URL(origin).host !== new URL(request.url).host && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
     return jsonError(403, t.bad);
   }
-  if (!process.env.ANTHROPIC_API_KEY) return jsonError(503, t.off);
+  const oidcToken = request.headers.get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN;
+  if (!FEDERATION.rule || !FEDERATION.org || !oidcToken) return jsonError(503, t.off);
 
   const now = Date.now();
   const ip = (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || request.headers.get('x-real-ip') || 'unknown';
@@ -287,41 +371,62 @@ export async function POST(request: Request): Promise<Response> {
   const messages = clean(body.messages);
   if (!messages) return jsonError(400, t.bad);
 
-  const stream = client.beta.messages.stream(
-    {
-      model: MODEL,
-      max_tokens: 8000, // cost cap per answer on a public endpoint
-      output_config: { effort: 'low' }, // chat Q&A from a fixed knowledge base
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default', // a declined request is retried on Anthropic's recommended model
-      system: [
-        { type: 'text', text: INSTRUCTIONS + knowledge(), cache_control: { type: 'ephemeral' } },
-        { type: 'text', text: nowText(lang, now) },
-      ],
-      messages,
-    },
-    { signal: request.signal },
-  );
+  const payload = {
+    model: MODEL,
+    max_tokens: 8000, // cost cap per answer on a public endpoint
+    stream: true,
+    output_config: { effort: 'low' }, // chat Q&A from a fixed knowledge base
+    fallbacks: 'default', // a declined request is retried on Anthropic's recommended model
+    system: [
+      { type: 'text', text: INSTRUCTIONS + knowledge(), cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: nowText(lang, now) },
+    ],
+    messages,
+  };
+
+  const upstream = new AbortController();
+  request.signal.addEventListener('abort', () => upstream.abort());
+  let res: Response;
+  try {
+    res = await callClaude(await accessToken(oidcToken), payload, upstream.signal);
+    if (res.status === 401) {
+      // Token revoked or expired early: exchange once more and retry.
+      res = await callClaude(await accessToken(oidcToken, true), payload, upstream.signal);
+    }
+  } catch (err) {
+    console.error('chat error', err);
+    return jsonError(502, t.fail);
+  }
+  if (!res.ok || !res.body) {
+    const detail = await res.text().catch(() => '');
+    console.error('claude error', res.status, res.headers.get('request-id'), detail.slice(0, 500));
+    return jsonError(res.status === 429 || res.status === 529 ? 429 : 502, res.status === 429 || res.status === 529 ? t.busy : t.fail);
+  }
+  const claude = res.body;
 
   const encoder = new TextEncoder();
-  const body$ = new ReadableStream<Uint8Array>({
+  const out = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (s: string) => controller.enqueue(encoder.encode(s));
       let sent = false;
+      let stop: string | null = null;
       try {
-        for await (const event of stream) {
-          if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-            send(event.delta.text);
+        for await (const ev of sseEvents(claude)) {
+          if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
+            send(ev.delta.text);
             sent = true;
+          } else if (ev.type === 'message_delta' && ev.delta?.stop_reason) {
+            stop = ev.delta.stop_reason;
+          } else if (ev.type === 'error') {
+            throw new Error(`stream error: ${ev.error?.type} ${ev.error?.message}`);
           }
         }
-        const final = await stream.finalMessage();
-        if (final.stop_reason === 'refusal') send((sent ? '\n\n' : '') + t.refusal);
-        else if (final.stop_reason === 'max_tokens') send(t.cut);
+        if (stop === 'refusal') send((sent ? '\n\n' : '') + t.refusal);
+        else if (stop === 'max_tokens') send(t.cut);
         else if (!sent) send(t.fail);
       } catch (err) {
-        if (!request.signal.aborted) {
-          console.error('chat error', err instanceof Anthropic.APIError ? `${err.status} ${err.message}` : err);
+        if (!upstream.signal.aborted) {
+          console.error('chat error', err);
           send((sent ? '\n\n' : '') + t.fail);
         }
       } finally {
@@ -329,11 +434,11 @@ export async function POST(request: Request): Promise<Response> {
       }
     },
     cancel() {
-      stream.abort();
+      upstream.abort();
     },
   });
 
-  return new Response(body$, {
+  return new Response(out, {
     headers: {
       'content-type': 'text/plain; charset=utf-8',
       'cache-control': 'no-store',
