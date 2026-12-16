@@ -66,6 +66,8 @@ for Z in ZONES:
                       (kind == 'F' and not a['city'] and a['x'] == x and a['y'] == y)
                 if hit:
                     own[i] = None if t == '-' else t; manual.add(i)
+    for i, a in enumerate(A):   # altars in #8153 are never owned (grey labels in every frame)
+        if a['t'] == 'ALT': own[i] = None
     for i, o in enumerate(own):
         if o and o != '?' and col[i] is not None:
             # colours from manually corrected tiles are only a fallback (their samples may be misplaced)
