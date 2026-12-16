@@ -18,7 +18,8 @@ Playwright + Chromium are preinstalled (use `--use-angle=swiftshader` for WebGL 
 ## Structure
 - `src/pages/[lang]/` — `index` (home), `calendar`, `faction-reveal` (3D map + Top 5/THP popup), `season` (guide), `planner` (map planner), `wilayah` (full 3×3 season map with owners + #1196 territory planner), `badai` (Storm Manager, React), `map` (redirect), `s6-calendar.ics.ts` (iCal feed).
 - `src/content/guides/{id,en}/season-overview.md` — Season guide; always update **both** languages.
-- `src/components/` — `RainforestMap` (three.js faction map), `SiteBackdrop` (3D background), `PrepChecklist`, `WarTimeRules`, `NextEvents`, `planner/`, `badai/`.
+- `src/components/` — `RainforestMap` (three.js faction map), `SiteBackdrop` (3D background), `PrepChecklist`, `WarTimeRules`, `NextEvents`, `ChatWidget` (floating AI chat on every page), `planner/`, `badai/`.
+- `api/chat.ts` — Vercel Function behind the chat: Claude API (`ANTHROPIC_API_KEY` env in Vercel, optional `CHAT_MODEL`), knowledge = Season guide + `src/data/*` read at cold start, cached system prompt, streamed plain-text reply, per-IP rate limit. New data a visitor should be able to ask about → add it to `knowledge()` there.
 - `src/lib/` — `calendar.ts` (dates/ICS), `theme.ts` (light/dark), `alliances.ts` (roster import + rename matching), `map3d/`, `backdrop/`, `planner/`.
 - `src/config.ts` — site name, home server, nav routes. `src/i18n/ui.ts` — shared UI strings.
 

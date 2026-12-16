@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import SiteBackdrop from '../components/SiteBackdrop.astro';
+import ChatWidget from '../components/ChatWidget.astro';
 import { LANGS, ROUTES, SITE, type Lang } from '../config';
 import { localePath, useTranslations } from '../i18n/ui';
 
@@ -130,6 +131,8 @@ const themeCopy = {
         </button>
       </div>
     </footer>
+
+    <ChatWidget lang={lang} />
 
     <script>
       import { startTimers } from '../lib/timers';

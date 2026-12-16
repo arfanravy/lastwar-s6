@@ -1,0 +1,599 @@
+---
+// Floating AI chat (bottom right, every page). Answers come from api/chat.ts,
+// which knows the site's guide, calendar and data files. The conversation is
+// kept in sessionStorage, so it survives moving between pages in one tab.
+import type { Lang } from '../config';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+
+const copy = {
+  id: {
+    open: 'Tanya bot',
+    close: 'Tutup chat',
+    title: 'Tanya MAAX Bot',
+    note: 'Jawaban AI dari data situs ini. Bisa salah, cek lagi di halaman terkait.',
+    welcome: 'Halo! Tanya apa saja soal Season 6: jadwal event, persiapan, faksi, peta wilayah, atau data MAAX.',
+    placeholder: 'Tulis pertanyaan…',
+    send: 'Kirim',
+    stop: 'Berhenti',
+    reset: 'Mulai baru',
+    you: 'Kamu',
+    bot: 'Bot',
+    network: 'Tidak bisa terhubung ke bot. Cek koneksi lalu coba lagi.',
+    stopped: '(dihentikan)',
+    suggestions: ['Event apa hari ini?', 'Kapan perang berikutnya?', 'Apa yang perlu disiapkan minggu ini?'],
+  },
+  en: {
+    open: 'Ask the bot',
+    close: 'Close chat',
+    title: 'Ask MAAX Bot',
+    note: "AI answers from this site's data. They can be wrong, so double-check the linked page.",
+    welcome: 'Hi! Ask anything about Season 6: event schedule, preparation, factions, the territory map or MAAX data.',
+    placeholder: 'Ask a question…',
+    send: 'Send',
+    stop: 'Stop',
+    reset: 'New chat',
+    you: 'You',
+    bot: 'Bot',
+    network: "Couldn't reach the bot. Check your connection and try again.",
+    stopped: '(stopped)',
+    suggestions: ["What's on today?", 'When is the next war?', 'What should I prepare this week?'],
+  },
+}[lang];
+---
+
+<div class="chatw" data-chat data-lang={lang} data-copy={JSON.stringify(copy)}>
+  <section class="chatw-panel" id="chatw-panel" role="dialog" aria-label={copy.title} hidden>
+    <header class="chatw-head">
+      <div>
+        <strong>{copy.title}</strong>
+        <span class="chatw-badge">AI</span>
+      </div>
+      <div class="chatw-actions">
+        <button type="button" class="chatw-icon" data-chat-reset title={copy.reset} aria-label={copy.reset}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7"></path>
+            <path d="M3 4v5h5"></path>
+          </svg>
+        </button>
+        <button type="button" class="chatw-icon" data-chat-close title={copy.close} aria-label={copy.close}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+    <div class="chatw-log" data-chat-log>
+      <div class="chatw-msg chatw-bot">{copy.welcome}</div>
+      <div class="chatw-chips" data-chat-chips>
+        {
+          copy.suggestions.map((s) => (
+            <button type="button" class="chatw-chip">
+              {s}
+            </button>
+          ))
+        }
+      </div>
+    </div>
+    <p class="chatw-note">{copy.note}</p>
+    <form class="chatw-form" data-chat-form>
+      <textarea rows="1" maxlength="1000" placeholder={copy.placeholder} aria-label={copy.placeholder} data-chat-input></textarea>
+      <button type="submit" class="chatw-send" data-chat-send>{copy.send}</button>
+    </form>
+  </section>
+
+  <button type="button" class="chatw-fab" data-chat-toggle aria-expanded="false" aria-controls="chatw-panel" aria-label={copy.open} title={copy.open}>
+    <svg class="ic-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5Z"></path>
+      <path d="M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01" stroke-linecap="round" stroke-width="2.6"></path>
+    </svg>
+    <svg class="ic-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+      <path d="M6 6l12 12M18 6L6 18"></path>
+    </svg>
+  </button>
+</div>
+
+<script>
+  type Msg = { role: 'user' | 'assistant'; content: string; error?: boolean };
+  const STORE = 'rimba.chat.v1';
+  const KEEP = 30;
+
+  const root = document.querySelector<HTMLElement>('[data-chat]');
+  if (root) {
+    const lang = root.dataset.lang === 'en' ? 'en' : 'id';
+    const copy = JSON.parse(root.dataset.copy || '{}');
+    const panel = root.querySelector<HTMLElement>('.chatw-panel')!;
+    const toggle = root.querySelector<HTMLButtonElement>('[data-chat-toggle]')!;
+    const log = root.querySelector<HTMLElement>('[data-chat-log]')!;
+    const chips = root.querySelector<HTMLElement>('[data-chat-chips]')!;
+    const form = root.querySelector<HTMLFormElement>('[data-chat-form]')!;
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+    const sendBtn = root.querySelector<HTMLButtonElement>('[data-chat-send]')!;
+    const welcome = log.firstElementChild!;
+
+    let msgs: Msg[] = [];
+    try {
+      msgs = JSON.parse(sessionStorage.getItem(STORE) || '[]');
+    } catch {}
+    let busy: AbortController | null = null;
+
+    const save = () => {
+      try {
+        sessionStorage.setItem(STORE, JSON.stringify(msgs.slice(-KEEP)));
+      } catch {}
+    };
+
+    // ---- tiny, safe Markdown: **bold**, [links](/path or https://), "- " lists ----
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    const inline = (s: string) =>
+      esc(s)
+        .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/(?!\/))[^\s)]*)\)/g, (_, text, url) =>
+          url.startsWith('/') ? `<a href="${url}">${text}</a>` : `<a href="${url}" target="_blank" rel="noopener">${text}</a>`,
+        )
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    function markdown(src: string): string {
+      const out: string[] = [];
+      let list: string[] = [];
+      let para: string[] = [];
+      const flush = () => {
+        if (para.length) out.push(`<p>${para.join('<br>')}</p>`);
+        if (list.length) out.push(`<ul>${list.map((li) => `<li>${li}</li>`).join('')}</ul>`);
+        para = [];
+        list = [];
+      };
+      for (const raw of src.split('\n')) {
+        const line = raw.trim();
+        const item = line.match(/^(?:[-*•]|\d+[.)])\s+(.*)$/);
+        if (!line) flush();
+        else if (item) {
+          if (para.length) flush();
+          list.push(inline(item[1]));
+        } else {
+          if (list.length) flush();
+          para.push(inline(line.replace(/^#+\s*/, '')));
+        }
+      }
+      flush();
+      return out.join('');
+    }
+
+    function bubble(m: Msg): HTMLElement {
+      const el = document.createElement('div');
+      el.className = `chatw-msg ${m.role === 'user' ? 'chatw-user' : 'chatw-bot'}${m.error ? ' chatw-error' : ''}`;
+      if (m.role === 'user') el.textContent = m.content;
+      else if (m.content) el.innerHTML = markdown(m.content);
+      else el.innerHTML = '<span class="chatw-typing" aria-hidden="true"><i></i><i></i><i></i></span>';
+      return el;
+    }
+
+    function render() {
+      log.replaceChildren(welcome, ...msgs.map(bubble));
+      if (!msgs.length) log.append(chips);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function setBusy(ctrl: AbortController | null) {
+      busy = ctrl;
+      sendBtn.textContent = ctrl ? copy.stop : copy.send;
+      sendBtn.classList.toggle('is-stop', !!ctrl);
+      log.setAttribute('aria-busy', ctrl ? 'true' : 'false');
+    }
+
+    async function ask(question: string) {
+      const q = question.trim();
+      if (!q || busy) return;
+      msgs.push({ role: 'user', content: q });
+      const history = msgs.filter((m) => !m.error && m.content).map(({ role, content }) => ({ role, content }));
+      const reply: Msg = { role: 'assistant', content: '' };
+      msgs.push(reply);
+      render();
+      const replyEl = log.lastElementChild as HTMLElement;
+      const ctrl = new AbortController();
+      setBusy(ctrl);
+
+      let frame = 0;
+      const paint = () => {
+        frame = 0;
+        replyEl.innerHTML = markdown(reply.content);
+        log.scrollTop = log.scrollHeight;
+      };
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ lang, messages: history }),
+          signal: ctrl.signal,
+        });
+        if (!res.ok || !res.body) {
+          let error = '';
+          try {
+            error = (await res.json()).error;
+          } catch {}
+          throw new Error(error || copy.network);
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          reply.content += decoder.decode(value, { stream: true });
+          if (!frame) frame = requestAnimationFrame(paint);
+        }
+      } catch (err) {
+        if (ctrl.signal.aborted) {
+          reply.content = reply.content ? `${reply.content} ${copy.stopped}` : copy.stopped;
+        } else {
+          reply.content = err instanceof Error && err.message && !/fetch|network/i.test(err.message) ? err.message : copy.network;
+          reply.error = true;
+        }
+      } finally {
+        if (frame) cancelAnimationFrame(frame);
+        if (!reply.content) {
+          reply.content = copy.network;
+          reply.error = true;
+        }
+        setBusy(null);
+        save();
+        render();
+      }
+    }
+
+    function open(show: boolean) {
+      panel.hidden = !show;
+      toggle.setAttribute('aria-expanded', String(show));
+      toggle.setAttribute('aria-label', show ? copy.close : copy.open);
+      toggle.title = show ? copy.close : copy.open;
+      root!.classList.toggle('is-open', show);
+      if (show) {
+        render();
+        input.focus();
+      }
+    }
+
+    toggle.addEventListener('click', () => open(!root.classList.contains('is-open')));
+    root.querySelector('[data-chat-close]')!.addEventListener('click', () => {
+      open(false);
+      toggle.focus();
+    });
+    root.querySelector('[data-chat-reset]')!.addEventListener('click', () => {
+      busy?.abort();
+      msgs = [];
+      save();
+      render();
+      input.focus();
+    });
+    chips.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (b) ask(b.textContent || '');
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (busy) return busy.abort();
+      const q = input.value;
+      input.value = '';
+      input.style.height = '';
+      ask(q);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        if (!busy) form.requestSubmit();
+      }
+    });
+    input.addEventListener('input', () => {
+      input.style.height = '';
+      input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
+    });
+    root.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && root.classList.contains('is-open')) {
+        open(false);
+        toggle.focus();
+      }
+    });
+  }
+</script>
+
+<style>
+  .chatw {
+    --chatw-gap: 18px;
+    position: fixed;
+    right: calc(var(--chatw-gap) + env(safe-area-inset-right, 0px));
+    bottom: calc(var(--chatw-gap) + env(safe-area-inset-bottom, 0px));
+    z-index: 900; /* above page content, below the planner's drawers and modals */
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
+    font-family: var(--font);
+  }
+
+  .chatw-fab {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--merah);
+    color: var(--on-accent);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgb(225 29 42 / 0.35), var(--shadow);
+    transition:
+      transform 0.15s,
+      background 0.15s;
+  }
+  .chatw-fab:hover {
+    background: var(--merah-hover);
+    transform: translateY(-1px);
+  }
+  .chatw-fab:focus-visible {
+    outline: 3px solid var(--text-strong);
+    outline-offset: 3px;
+  }
+  .chatw-fab svg {
+    width: 26px;
+    height: 26px;
+  }
+  .chatw-fab .ic-close,
+  .chatw.is-open .chatw-fab .ic-open {
+    display: none;
+  }
+  .chatw.is-open .chatw-fab .ic-close {
+    display: block;
+  }
+
+  .chatw-panel {
+    width: min(380px, calc(100vw - 2 * var(--chatw-gap)));
+    height: min(560px, calc(100dvh - 120px));
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .chatw-panel[hidden] {
+    display: none;
+  }
+
+  .chatw-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 10px 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .chatw-head strong {
+    color: var(--text-strong);
+    font-size: 0.95rem;
+  }
+  .chatw-badge {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--merah);
+    color: var(--on-accent);
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    vertical-align: 2px;
+  }
+  .chatw-actions {
+    display: flex;
+    gap: 2px;
+  }
+  .chatw-icon {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .chatw-icon:hover,
+  .chatw-icon:focus-visible {
+    color: var(--text-strong);
+    background: var(--surface);
+  }
+  .chatw-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .chatw-log {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .chatw-log :global(.chatw-msg) {
+    max-width: 88%;
+    padding: 9px 12px;
+    border-radius: 12px;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .chatw-log :global(.chatw-bot) {
+    align-self: flex-start;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 4px;
+  }
+  .chatw-log :global(.chatw-user) {
+    align-self: flex-end;
+    background: var(--merah);
+    color: var(--on-accent);
+    border-bottom-right-radius: 4px;
+    white-space: pre-wrap;
+  }
+  .chatw-log :global(.chatw-error) {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+  }
+  .chatw-log :global(.chatw-msg p),
+  .chatw-log :global(.chatw-msg ul) {
+    margin: 0;
+  }
+  .chatw-log :global(.chatw-msg p + *),
+  .chatw-log :global(.chatw-msg ul + *) {
+    margin-top: 6px;
+  }
+  .chatw-log :global(.chatw-msg ul) {
+    padding-left: 18px;
+  }
+  .chatw-log :global(.chatw-msg a) {
+    color: var(--merah-text);
+    font-weight: 600;
+  }
+  .chatw-log :global(.chatw-msg strong) {
+    color: var(--text-strong);
+  }
+
+  .chatw-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chatw-chip {
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+  .chatw-chip:hover,
+  .chatw-chip:focus-visible {
+    border-color: var(--merah);
+    color: var(--text-strong);
+  }
+
+  .chatw-log :global(.chatw-typing) {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px 0;
+  }
+  .chatw-log :global(.chatw-typing i) {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    animation: chatw-dot 1s infinite ease-in-out;
+  }
+  .chatw-log :global(.chatw-typing i:nth-child(2)) {
+    animation-delay: 0.15s;
+  }
+  .chatw-log :global(.chatw-typing i:nth-child(3)) {
+    animation-delay: 0.3s;
+  }
+  @keyframes chatw-dot {
+    0%,
+    80%,
+    100% {
+      opacity: 0.3;
+      transform: translateY(0);
+    }
+    40% {
+      opacity: 1;
+      transform: translateY(-3px);
+    }
+  }
+
+  .chatw-note {
+    margin: 0;
+    padding: 6px 14px;
+    font-size: 0.7rem;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+  }
+
+  .chatw-form {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .chatw-form textarea {
+    flex: 1;
+    resize: none;
+    max-height: 120px;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9rem;
+    line-height: 1.4;
+  }
+  .chatw-form textarea:focus {
+    outline: 2px solid var(--merah);
+    outline-offset: -1px;
+  }
+  .chatw-send {
+    padding: 9px 14px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--merah);
+    color: var(--on-accent);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .chatw-send:hover {
+    background: var(--merah-hover);
+  }
+  .chatw-send.is-stop {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  @media (max-width: 560px) {
+    .chatw {
+      --chatw-gap: 12px;
+    }
+    .chatw-fab {
+      width: 50px;
+      height: 50px;
+    }
+    .chatw-panel {
+      height: min(600px, calc(100dvh - 96px));
+    }
+    .chatw-form textarea {
+      font-size: 16px; /* below 16px iOS zooms in on focus */
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chatw-fab,
+    .chatw-log :global(.chatw-typing i) {
+      transition: none;
+      animation: none;
+    }
+  }
+
+  @media print {
+    .chatw {
+      display: none;
+    }
+  }
+</style>
