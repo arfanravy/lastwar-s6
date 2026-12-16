@@ -14,6 +14,7 @@ interface Props {
 }
 
 const { lang, title, description, route } = Astro.props;
+const showChat = import.meta.env.DEV || process.env.VERCEL_ENV === 'preview' || import.meta.env.PUBLIC_CHAT_ONLINE === 'true';
 const t = useTranslations(lang);
 const fullTitle = title ? `${title} · ${SITE.name}` : `${SITE.name} — ${t('site.tagline')}`;
 const desc = description ?? t('site.tagline');
@@ -132,8 +133,9 @@ const themeCopy = {
       </div>
     </footer>
 
-    {/* Chat: local dev (Claude Code on this computer) or online once PUBLIC_CHAT_ONLINE=true */}
-    {(import.meta.env.DEV || import.meta.env.PUBLIC_CHAT_ONLINE === 'true') && <ChatWidget lang={lang} />}
+    {/* Chat: local dev (Claude Code on this computer), Vercel preview deployments (testing),
+        or production once PUBLIC_CHAT_ONLINE=true */}
+    {showChat && <ChatWidget lang={lang} />}
 
     <script>
       import { startTimers } from '../lib/timers';
