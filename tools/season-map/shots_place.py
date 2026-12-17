@@ -142,7 +142,6 @@ for Z in ZONES:
                 sc -= 0.6 * np.abs(o - prior + 0).max() if False else 0.25 * np.linalg.norm((Q.mean(0) - prior))
                 if best is None or sc > best[0]: best = (sc, o)
         sc, o = best
-        info.append((name, round(float(sc), 1), (o * 100).round().tolist()))
         # label → tile-centre residual of this shot (labels sit above-left of the centre)
         tol = 0.17 if Z == '8153' else 0.3
         res = []
@@ -152,6 +151,7 @@ for Z in ZONES:
             j = int(d.argmin())
             if d[j] <= tol and q['type'] == T[j]: res.append(C[j] - w)
         rv = np.median(np.array(res), 0) if len(res) >= 3 else np.zeros(2)
+        info.append((name, round(float(sc), 1), ((o + rv) * 100).round(1).tolist()))
         tol2 = 0.14 if Z == '8153' else 0.22
         for q, w in zip(pts, L + o + rv):
             if not (0.0 < w[0] < 10.0 and 0.0 < w[1] < 10.0): continue   # outside this warzone

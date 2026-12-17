@@ -92,8 +92,8 @@ COLOR_FIX = json.load(open(cp_)) if os.path.exists(cp_) else {}
 pp_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'patterns.json')
 PATTERNS = json.load(open(pp_)) if os.path.exists(pp_) else {}
 out = {
-    'updatedAt': '2026-12-16',
-    'source': 'Faction View screenshots of every warzone (Google Drive, 16 Dec 2026), labels read by OCR; older screen recordings (15 Dec) fill the few tiles not covered.',
+    'updatedAt': '2026-12-17',
+    'source': 'Faction View screenshots of every warzone (Google Drive, 17 Dec 2026), labels read by OCR; every tile OCR could not read was checked by eye on the screenshots (shotsfix/).',
     'grid': [ZONES[0:3], ZONES[3:6], ZONES[6:9]],
     'rot': {z: ROT[z] for z in ZONES},
     'alliances': [dict({'server': int(k.split(':')[0]), 'tag': k.split(':')[1],
