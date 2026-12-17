@@ -44,8 +44,6 @@ const S = {
     summary: 'Ringkasan aliansi',
     total: 'Total',
     influence: 'Influence',
-    blocks: 'Blok',
-    blocksWarn: 'Wilayah terpisah dalam satu warzone: di game wilayah harus bersambung.',
     buffNote: 'Buff & Influence: perkiraan (data peta cpt-hedge.com, belum terkonfirmasi in-game); petak #8153 belum termasuk.',
     summaryHint: 'Ikut filter server/tag di atas. Klik judul kolom untuk mengurutkan (klik lagi untuk membalik). Klik baris untuk menyorot wilayahnya di peta.',
     factionA: 'Batas warzone faksi Deepwood',
@@ -95,8 +93,6 @@ const S = {
     summary: 'Alliance summary',
     total: 'Total',
     influence: 'Influence',
-    blocks: 'Blocks',
-    blocksWarn: 'Split territory inside one warzone: in-game territory must be connected.',
     buffNote: 'Buffs & Influence: estimate (cpt-hedge.com map data, not confirmed in-game); #8153 tiles not included.',
     summaryHint: 'Follows the server/tag filter above. Click a column header to sort (click again to reverse). Click a row to highlight its territory on the map.',
     factionA: 'Deepwood faction warzone border',
@@ -485,7 +481,6 @@ export default function SeasonMap({ lang }: { lang: Lang }) {
     if (sortKey === 'server') return a.server;
     if (sortKey === 'total') return st.total;
     if (sortKey === 'inf') return st.influence;
-    if (sortKey === 'blocks') return st.blocks;
     if (sortKey.startsWith('t:')) return st.types[sortKey.slice(2) as SeasonType] ?? 0;
     if (sortKey.startsWith('b:')) return st.buffs[sortKey.slice(2) as (typeof BUFFS)[number]] ?? 0;
     return 0;
@@ -740,6 +735,7 @@ export default function SeasonMap({ lang }: { lang: Lang }) {
             <thead>
               <tr>
                 <Th k="name">{t.alliances}</Th>
+                <Th k="inf">{t.influence}</Th>
                 <Th k="total">{t.total}</Th>
                 {OWNED_TYPES.map((ty) => (
                   <Th key={ty} k={`t:${ty}`} title={t.types[ty]}>
@@ -751,13 +747,10 @@ export default function SeasonMap({ lang }: { lang: Lang }) {
                     {buffNames[lang][b]}
                   </Th>
                 ))}
-                <Th k="inf">{t.influence}</Th>
-                <Th k="blocks">{t.blocks}</Th>
               </tr>
             </thead>
             <tbody>
               {rows.map(({ a, s: st }) => {
-                const split = st.blocks > Object.keys(st.byZone).length;
                 return (
                   <tr
                     key={a.key}
@@ -771,28 +764,22 @@ export default function SeasonMap({ lang }: { lang: Lang }) {
                       <i className="sm-sw" style={{ background: a.color }} /> <small>#{a.server}</small> <b>{a.tag}</b>
                     </td>
                     <td>
-                      <b>{st.total}</b>
+                      <b>{st.influence ? st.influence.toLocaleString(lang) : '–'}</b>
                     </td>
+                    <td>{st.total}</td>
                     {OWNED_TYPES.map((ty) => (
                       <td key={ty}>{st.types[ty] ?? 0}</td>
                     ))}
                     {BUFFS.map((b) => (
                       <td key={b}>{st.buffs[b] ? `+${+st.buffs[b]!.toFixed(1)}%` : '–'}</td>
                     ))}
-                    <td>{st.influence ? st.influence.toLocaleString(lang) : '–'}</td>
-                    <td className={split ? 'sm-warn' : ''} title={split ? t.blocksWarn : undefined}>
-                      {st.blocks}
-                      {split ? ' ⚠' : ''}
-                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
-        <p className="sm-muted sm-small">
-          ⚠ {t.blocksWarn} {t.buffNote}
-        </p>
+        <p className="sm-muted sm-small">{t.buffNote}</p>
       </div>
     </div>
   );
