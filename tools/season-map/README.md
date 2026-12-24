@@ -21,11 +21,15 @@ Needs `pip install opencv-python-headless numpy` and ffmpeg. Run everything from
 Layouts: outer warzones = `territory-1196.json` rotated (see `ROT` in `sample.py`/`season.ts`);
 #8153 = 20×20 cells of 50 units (ring of Fishing Grounds lv 5–7, altars, 2×2 capital).
 
-## Update from screenshots (16 Dec 2026)
-Folder with `<server>-b<row 1-5>-k<col 1-3>.jpg` Faction View screenshots (2560×1440), 15 per warzone:
-1. `python3 -I shots_ocr.py <imgdir> det <zone>...` → OCR of every label; for #8153 also `shots_level.py <imgdir> det 8153` (badge level 5/6/7).
-2. `python3 -I shots_place.py det <work> r<zone>.json <zone>` (for 8153 set `H0FILE=r1196.json`) → one shared homography,
-   a translation per screenshot (near the b/k grid position), votes per tile. Check with `shots_check.py`.
-3. `python3 -I shots_merge.py <work> . <zone>...` → `shots/<zone>.txt`; conflicting tiles are listed — confirm them by eye
-   into `shotsfix/<zone>.txt`. New tags go in `newtags.json`.
-4. `build.py` applies ocr → truth → shots → shotsfix (newest wins).
+## Update from screenshots (used since 16 Dec 2026)
+Input: Drive folder with 135 files `<server>-b<row 1-5>-k<col 1-3>.jpg` (Faction View, 2560×1440, 15 per warzone).
+`work/` needs only `s<zone>.json` + `c<zone>.json` (from sample.py / classify.py).
+1. `git mv shots shotsfix archive/<date>/`, then create both again empty.
+2. `shots_ocr.py <imgdir> det <zone>...` (set `OMP_THREAD_LIMIT=1`, 4 processes ≈ 10 min); #8153 also `shots_level.py <imgdir> det 8153`.
+3. `shots_tags.py det` — raw spellings per matched alliance; look at any that never match exactly: a new alliance
+   (→ `newtags.json`) or a wrong spelling in our data (→ `tagfix.json`).
+4. `shots_place.py det <work> r<zone>.json <zone>` (for 8153 set `H0FILE=r1196.json`), then `shots_merge.py <work> . <zone>...`.
+5. `shots_unread.py <imgdir> . <work> <zone> u<zone>.png` — read every tile OCR could not decide by eye → `shotsfix/<zone>.txt`.
+   Repeat until 0 unread: no tile may fall back to older data. `shots_big.py` zooms one tile. A cyan label ribbon = MAAX.
+6. `shots_colorcheck.py <imgdir> . <work> cc.json <zone>...` — independent check of owner vs. fill colour; explain every flag.
+7. Set `updatedAt`/`source` in `build.py`, run `build.py season-map.json`, copy to `src/data/`.

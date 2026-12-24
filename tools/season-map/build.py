@@ -11,6 +11,7 @@ def lab2hex(c):
     return '#%02x%02x%02x' % (r, g, b)
 
 alli = {}          # key -> list of Lab colours
+TAGFIX = {k: k.split(':')[0] + ':' + v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tagfix.json'))).items()}
 alli_manual = {}   # same, from manually corrected tiles
 owners = {}
 stats = {}
@@ -70,6 +71,7 @@ for Z in ZONES:
     if not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shots', f'{Z}.txt')):
         for i, a in enumerate(A):   # Dec 15 videos: altars in #8153 were never owned (grey labels)
             if a['t'] == 'ALT': own[i] = None
+    own = [TAGFIX.get(o, o) if o else o for o in own]
     for i, o in enumerate(own):
         if o and o != '?' and col[i] is not None:
             # colours from manually corrected tiles are only a fallback (their samples may be misplaced)
@@ -92,8 +94,8 @@ COLOR_FIX = json.load(open(cp_)) if os.path.exists(cp_) else {}
 pp_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'patterns.json')
 PATTERNS = json.load(open(pp_)) if os.path.exists(pp_) else {}
 out = {
-    'updatedAt': '2026-12-17',
-    'source': 'Faction View screenshots of every warzone (Google Drive, 17 Dec 2026), labels read by OCR; every tile OCR could not read was checked by eye on the screenshots (shotsfix/).',
+    'updatedAt': '2026-12-24',
+    'source': 'Faction View screenshots of every warzone (Google Drive, 24 Dec 2026), labels read by OCR; every tile OCR could not read was checked by eye on the screenshots (shotsfix/).',
     'grid': [ZONES[0:3], ZONES[3:6], ZONES[6:9]],
     'rot': {z: ROT[z] for z in ZONES},
     'alliances': [dict({'server': int(k.split(':')[0]), 'tag': k.split(':')[1],

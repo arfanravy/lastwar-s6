@@ -21,6 +21,9 @@ for a in cur['alliances']:
 KNOWN[1271].add('MGLV'); KNOWN[1276].discard('VNV'); KNOWN[1276].add('YNV')
 for sv, t in json.load(open(os.path.join(here, 'newtags.json'))) if os.path.exists(os.path.join(here, 'newtags.json')) else []:
     KNOWN[sv].add(t)
+# spelling corrections confirmed on zoomed labels (tagfix.json: "server:WRONG" -> "RIGHT")
+for k_, v_ in json.load(open(os.path.join(here, 'tagfix.json'))).items():
+    sv_, t_ = k_.split(':'); KNOWN[int(sv_)].discard(t_); KNOWN[int(sv_)].add(v_)
 SERVERS = [1196, 1200, 1212, 1271, 1276, 1281, 1297, 1314]
 TYPEKEYS = (('fish', 'FG'), ('groun', 'FG'), ('vill', 'WV'), ('barr', 'WB'), ('assem', 'WA'), ('trade', 'TP'),
             ('post', 'TP'), ('consol', 'CON'), ('sanct', 'WS'), ('outpo', 'WO'), ('altar', 'ALT'), ('cobra', 'ALT'), ('echo', 'ALT'))
@@ -64,7 +67,7 @@ def load(Z):
         dets = json.load(open(os.path.join(DET, fn)))
         pts = []
         for x, y, w, kind, rib, text, *lv in dets:
-            if 'warzone' in text.lower(): continue
+            if 'warzone' in text.lower() and 'utpo' not in text.lower(): continue   # screen title, not 'Warzone Outpost'
             pts.append({'p': np.array([x + 17 + w / 2, y], float), 'kind': kind, 'type': btype(text),
                         'own': owner(text, rib, Z), 'text': text, 'lv': lv[0] if lv else None})
         out.append((fn[:-5], int(m.group(1)), int(m.group(2)), pts))

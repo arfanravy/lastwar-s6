@@ -6,7 +6,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 work, rdir = sys.argv[1], sys.argv[2]
 os.makedirs(os.path.join(here, 'shots'), exist_ok=True)
 # OCR misreadings seen on the Dec 2026 screenshots → real tag
-ALIAS = {'Lbm': 'Lbrn', 'Wexa': 'NexB', 'Nerd': 'NexB', 'HKQU': 'HKCW', 'ROC': 'ROON', 'VNV': 'YNV', 'efff': 'offj', 'ya': 'yank'}
+ALIAS = {'Lbm': 'Lbrn', 'Lom': 'Lbrn', 'Wexa': 'Nex8', 'Nerd': 'Nex8', 'HKQU': 'HKCW', 'ROC': 'ROON', 'VNV': 'YNV', 'efff': 'offj', 'ya': 'yank'}
 for Z in sys.argv[3:]:
     A = json.load(open(os.path.join(work, f's{Z}.json')))['areas']
     r = json.load(open(os.path.join(rdir, f'r{Z}.json')))[Z]['owners']
