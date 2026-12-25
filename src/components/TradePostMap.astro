@@ -5,7 +5,7 @@
 // Server colours (--s, --on) come from the [data-server] rules on the page.
 import type { Lang } from '../config';
 import { SITE } from '../config';
-import { fmtB, fmtM, GRID, heldBy, holderOf, INWARD, POSTS, spot, type TradePost } from '../lib/trade-posts';
+import { fmtB, fmtM, GRID, holderOf, INWARD, POSTS, spot, type TradePost } from '../lib/trade-posts';
 
 interface Props {
   lang: Lang;
@@ -17,14 +17,12 @@ const { lang, highlight } = Astro.props;
 const copy = {
   id: {
     label: 'Peta sembilan server Season 6 dengan semua Trade Post, diwarnai menurut server penguasanya. Daftar lengkapnya ada di tabel perbatasan di bawah.',
-    posts: (n: number) => `${n} post`,
     none: 'tanpa Trade Post',
     ally: 'ally',
     caption: `Tiap bendera satu Trade Post: makin panjang, makin tinggi levelnya (Lv1 sampai Lv4). Warna menunjukkan server penguasa, garis tepi menandai ${highlight}. Arahkan kursor atau ketuk untuk melihat governornya.`,
   },
   en: {
     label: 'Map of the nine Season 6 servers with every Trade Post, coloured by the server holding it. The full list is in the border tables below.',
-    posts: (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`,
     none: 'no Trade Posts',
     ally: 'alliance',
     caption: `Each flag is one Trade Post: the longer it is, the higher its level (Lv1 to Lv4). Colour shows the server holding it, an outline marks ${highlight}. Hover or tap to see the governor.`,
@@ -79,8 +77,8 @@ const first = info(POSTS.reduce((a, b) => (b.power > a.power ? b : a)));
     {
       cells.map((c) => (
         <g class="zone">
-          <text x={c.tx} y={c.ty} class="id">#{c.id ?? 8153}</text>
-          <text x={c.tx} y={c.ty + 27} class="held">{c.id ? copy.posts(heldBy(c.id)) : copy.none}</text>
+          <text x={c.tx} y={c.id ? c.ty + 13 : c.ty} class="id">#{c.id ?? 8153}</text>
+          {!c.id && <text x={c.tx} y={c.ty + 27} class="none">{copy.none}</text>}
         </g>
       ))
     }
@@ -145,7 +143,7 @@ const first = info(POSTS.reduce((a, b) => (b.power > a.power ? b : a)));
   .zone .id {
     font-size: 38px;
   }
-  .zone .held {
+  .zone .none {
     font-size: 20px;
     font-weight: 600;
   }
@@ -194,7 +192,7 @@ const first = info(POSTS.reduce((a, b) => (b.power > a.power ? b : a)));
   /* phones: the flags get too thin for text, the info line names them */
   @container (max-width: 470px) {
     .flag text,
-    .zone .held {
+    .zone .none {
       display: none;
     }
     .zone .id {
