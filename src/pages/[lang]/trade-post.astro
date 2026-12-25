@@ -1,0 +1,857 @@
+---
+import Base from '../../layouts/Base.astro';
+import TradePostMap from '../../components/TradePostMap.astro';
+import type { Lang } from '../../config';
+import { formatDate, langPaths } from '../../i18n/ui';
+import { fmtServerDay, fmtServerTime } from '../../lib/calendar';
+import {
+  BORDERS, BY_POSTS, BY_POWER, BY_SERVER, EMPTY_SERVERS, fmtB, fmtM, GOVERNORS, heldBy, HELD_SINCE, NEXT_BATTLE, POSTS, spot, UPDATED,
+  type Holder,
+} from '../../lib/trade-posts';
+
+export const getStaticPaths = langPaths;
+
+const lang = Astro.params.lang as Lang;
+const HOME = 'MAAX';
+const TOP = 15;
+
+const [no1, no2, no3, no4] = BY_POSTS;
+const strongest = BY_POWER[0];
+const lv4 = POSTS.filter((p) => p.lv === 4);
+const lv4Top = lv4.filter((p) => p.tag === no1.tag || p.tag === no2.tag).length;
+const lostPosts = POSTS.filter((p) => EMPTY_SERVERS.includes(p.zone)).length;
+const lostList = EMPTY_SERVERS.map((s) => `#${s}`).join(', ');
+const home = BY_POWER.find((a) => a.tag === HOME);
+const homeMates = home ? BY_POSTS.filter((a) => a.server === home.server && a !== home).map((a) => a.tag).join(', ') : '';
+const maxGov = GOVERNORS[0].power;
+const heldSince = new Intl.DateTimeFormat(lang === 'id' ? 'id-ID' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(HELD_SINCE));
+const battle = Date.parse(NEXT_BATTLE);
+const M = (n: number) => fmtM(n, lang);
+const B = (n: number) => fmtB(n, lang);
+
+const copy = {
+  id: {
+    title: 'Penguasa Trade Post',
+    description: `Siapa memegang ${POSTS.length} Trade Post Season 6: peta, governor, kekuatan ally dan player.`,
+    lead: `${no1.tag} (#${no1.server}) memegang ${no1.posts.length} dari ${POSTS.length} Trade Post. ${no2.tag} (#${no2.server}) di urutan kedua dengan ${no2.posts.length}${no2 === strongest ? ', padahal aliansinya paling kuat' : ''}.${
+      EMPTY_SERVERS.length ? ` ${lostList} tidak memegang satu pun: ${lostPosts} Trade Post di wilayah mereka dikuasai server lain.` : ''
+    }`,
+    statHolders: 'aliansi penguasa',
+    statGov: 'governor',
+    statLv4: `dari ${lv4.length} post Lv4 milik ${no1.tag} dan ${no2.tag}`,
+    battle: 'Perebutan berikutnya',
+    started: 'Sudah dimulai',
+    before: 'Setelah itu penguasanya bisa berganti.',
+    after: 'Daftar ini keadaan sebelum perebutan tersebut; penguasanya bisa sudah berganti.',
+    server: 'waktu server',
+    jump: 'Lompat ke',
+    links: { ally: 'Kekuatan ally', governor: 'Kekuatan player', holders: 'Tiap penguasa', borders: 'Per perbatasan' },
+    filter: 'Server penguasa',
+    all: 'Semua',
+    podium: 'Tiga penguasa terbesar',
+    podiumSub: 'Tinggi podium mengikuti jumlah Trade Post.',
+    tie: `${no3.tag} dan ${no4.tag} sama-sama memegang ${no3.posts.length}; ${no3.tag} naik podium karena alinya lebih kuat.`,
+    best: 'Terkuat',
+    ally: 'Ally',
+    allyTitle: 'Kekuatan ally',
+    allySub: `Alliance Power ke-${BY_POWER.length} aliansi yang memegang Trade Post, dalam miliar (B).`,
+    govTitle: 'Governor terkuat',
+    govSub: `${TOP} player terkuat di kursi governor, dalam juta (M). Saringan server menampilkan ${TOP} terkuat dari server itu.`,
+    posts: (n: number) => `${n} post`,
+    holds: (n: number) => `, memegang ${n} post`,
+    kills: 'kill',
+    homeTitle: (n: number) => `${HOME} memegang ${n} Trade Post`,
+    homeSub: (a: Holder) =>
+      `Kekuatan ally ${B(a.power)}, urutan ${BY_POWER.indexOf(a) + 1} dari ${BY_POWER.length} aliansi penguasa.${homeMates ? ` Bersama ${homeMates}, server #${a.server} memegang ${heldBy(a.server)} Trade Post.` : ''}`,
+    holdersTitle: 'Tiap penguasa dan governornya',
+    holdersSub: 'Angka di kepala tiap blok adalah kekuatan ally. Di bawahnya kekuatan player tiap governor, dari yang terkuat, lengkap dengan level, server, dan koordinat Trade Post.',
+    members: 'anggota',
+    leader: 'Pemimpin',
+    bordersTitle: 'Siapa berhadapan dengan siapa',
+    bordersSub: 'Trade Post selalu berpasangan di dua sisi perbatasan dengan level yang sama. Angka di tengah adalah level dan koordinatnya.',
+    versus: 'lawan',
+    side: 'Di sisi',
+    level: 'Level',
+    note: `Dibaca satu per satu di dalam game: governor dari Trade Post Log, kekuatan player dari Player's Profile, kekuatan ally dari halaman Alliance. Governor menjabat sejak perebutan ${heldSince}. Kekuatan berubah terus, jadi angka di game bisa sedikit berbeda. Beberapa nama memakai huruf hias yang disederhanakan di sini.`,
+    updated: 'Data diperbarui',
+  },
+  en: {
+    title: 'Trade Post Holders',
+    description: `Who holds the ${POSTS.length} Season 6 Trade Posts: map, governors, alliance and player power.`,
+    lead: `${no1.tag} (#${no1.server}) holds ${no1.posts.length} of the ${POSTS.length} Trade Posts. ${no2.tag} (#${no2.server}) is second with ${no2.posts.length}${no2 === strongest ? ', despite being the strongest alliance' : ''}.${
+      EMPTY_SERVERS.length ? ` ${lostList} hold none: the ${lostPosts} Trade Posts in their territory belong to other servers.` : ''
+    }`,
+    statHolders: 'alliances holding posts',
+    statGov: 'governors',
+    statLv4: `of ${lv4.length} Lv4 posts held by ${no1.tag} and ${no2.tag}`,
+    battle: 'Next battle',
+    started: 'Already started',
+    before: 'Holders may change after that.',
+    after: 'This list shows the situation before that battle; holders may have changed since.',
+    server: 'server time',
+    jump: 'Jump to',
+    links: { ally: 'Alliance power', governor: 'Player power', holders: 'Every holder', borders: 'By border' },
+    filter: 'Holding server',
+    all: 'All',
+    podium: 'Three biggest holders',
+    podiumSub: 'Podium height follows the number of Trade Posts.',
+    tie: `${no3.tag} and ${no4.tag} both hold ${no3.posts.length}; ${no3.tag} takes the podium because its alliance is stronger.`,
+    best: 'Strongest',
+    ally: 'Alliance',
+    allyTitle: 'Alliance power',
+    allySub: `Alliance Power of the ${BY_POWER.length} alliances holding a Trade Post, in billions (B).`,
+    govTitle: 'Strongest governors',
+    govSub: `The ${TOP} strongest players in a governor seat, in millions (M). The server filter shows the top ${TOP} of that server.`,
+    posts: (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`,
+    holds: (n: number) => `, holds ${n} posts`,
+    kills: 'kills',
+    homeTitle: (n: number) => `${HOME} holds ${n} ${n === 1 ? 'Trade Post' : 'Trade Posts'}`,
+    homeSub: (a: Holder) =>
+      `Alliance power ${B(a.power)}, number ${BY_POWER.indexOf(a) + 1} of ${BY_POWER.length} holding alliances.${homeMates ? ` Together with ${homeMates}, server #${a.server} holds ${heldBy(a.server)} Trade Posts.` : ''}`,
+    holdersTitle: 'Every holder and its governors',
+    holdersSub: 'The number at the top of each block is alliance power. Below it is the player power of each governor, strongest first, with the level, server and coordinates of the Trade Post.',
+    members: 'members',
+    leader: 'Leader',
+    bordersTitle: 'Who faces whom',
+    bordersSub: 'Trade Posts always come in pairs of the same level on both sides of a border. The middle column shows the level and the coordinate.',
+    versus: 'vs',
+    side: 'On the side of',
+    level: 'Level',
+    note: `Read one by one in the game: governors from the Trade Post Log, player power from Player's Profile, alliance power from the Alliance page. Governors have held their seats since the battle of ${heldSince}. Power keeps changing, so in-game numbers can differ slightly. Some names use decorative letters that are simplified here.`,
+    updated: 'Data updated',
+  },
+}[lang];
+
+const links = [
+  ['ally', copy.links.ally],
+  ['governor', copy.links.governor],
+  ['holders', copy.links.holders],
+  ['borders', copy.links.borders],
+];
+const filters = [[0, copy.all, POSTS.length] as const, ...BY_SERVER.map(([s, n]) => [s, `#${s}`, n] as const)];
+---
+
+<Base lang={lang} route="trade-post/" title={copy.title} description={copy.description}>
+  <div class="tp" data-tp data-top={TOP}>
+    <header class="page-head">
+      <span class="eyebrow">Season 6 · Trade War</span>
+      <h1>{copy.title}</h1>
+      <p>{copy.lead}</p>
+    </header>
+
+    <div class="over">
+      <div class="side">
+        <div class="card battle">
+          <span class="muted small">{copy.battle}</span>
+          <div class="countdown" data-countdown={NEXT_BATTLE} data-day-unit={lang === 'id' ? 'h' : 'd'} data-ended={copy.started}>--</div>
+          <p>
+            <b data-tp-local={battle}>{fmtServerDay(battle, lang)}</b>
+            <span class="muted small">{fmtServerDay(battle, lang)}, {fmtServerTime(battle, lang)} {copy.server}</span>
+          </p>
+          <p class="muted small" data-tp-note={battle} data-after={copy.after}>{copy.before}</p>
+        </div>
+        <dl class="card stats">
+          <div><dt>{copy.statHolders}</dt><dd>{BY_POWER.length}</dd></div>
+          <div><dt>{copy.statGov}</dt><dd>{GOVERNORS.length}</dd></div>
+          <div><dt>{copy.statLv4}</dt><dd>{lv4Top}</dd></div>
+        </dl>
+        <nav class="jump" aria-label={copy.jump}>
+          {links.map(([id, label]) => <a href={`#${id}`}>{label}</a>)}
+        </nav>
+      </div>
+      <div class="card map">
+        <TradePostMap lang={lang} highlight={HOME} />
+      </div>
+      {
+        home && (
+          <section class="card us" data-server={home.server}>
+            <h2>{copy.homeTitle(home.posts.length)}</h2>
+            <p class="sub">{copy.homeSub(home)}</p>
+            <ul>
+              {home.posts.map((p) => (
+                <li>
+                  <b>{p.gov}</b>
+                  <strong class="num">{M(p.power)}</strong>
+                  <span class="muted small">{spot(p)}, {M(p.kills)} {copy.kills}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      }
+    </div>
+
+    <div class="filter" role="group" aria-label={copy.filter}>
+      <span class="muted small">{copy.filter}</span>
+      {
+        filters.map(([s, label, n]) => (
+          <button type="button" data-filter={s || ''} aria-pressed={s ? 'false' : 'true'}>
+            {s !== 0 && <i class="sw" data-server={s} />}
+            {label} <span class="num">{n}</span>
+          </button>
+        ))
+      }
+    </div>
+
+    <section class="section">
+      <h2>{copy.podium}</h2>
+      <p class="sub">{copy.podiumSub} {no3.posts.length === no4.posts.length && copy.tie}</p>
+      <ol class="pod">
+        {
+          [no2, no1, no3].map((a) => (
+            <li data-server={a.server}>
+              <h3>{a.tag}</h3>
+              <strong>{a.name}, #{a.server}</strong>
+              <p>
+                {copy.ally} {B(a.power)}
+                <br />
+                {copy.best}: {a.posts[0].gov}, {M(a.posts[0].power)}
+              </p>
+              <div class="step" style={`height:${Math.max(84, (a.posts.length / no1.posts.length) * 270)}px`}>
+                <b>{a.posts.length}</b>
+                Trade Post
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+    </section>
+
+    <div class="two section">
+      <section class="card" id="ally">
+        <h2>{copy.allyTitle}</h2>
+        <p class="sub">{copy.allySub}</p>
+        <ol class="bars">
+          {
+            BY_POWER.map((a, i) => (
+              <li data-owner={a.server} data-server={a.server}>
+                <i class="num">{i + 1}</i>
+                <span class="who">
+                  {a.tag}
+                  <small>#{a.server}, {copy.posts(a.posts.length)}</small>
+                </span>
+                <span class="bar" style={`width:${(a.power / strongest.power) * 100}%`} />
+                <span class="val num">{B(a.power)}</span>
+              </li>
+            ))
+          }
+        </ol>
+      </section>
+      <section class="card" id="governor">
+        <h2>{copy.govTitle}</h2>
+        <p class="sub">{copy.govSub}</p>
+        <ol class="bars gov" data-tp-top>
+          {
+            GOVERNORS.map((p, i) => (
+              <li data-owner={p.server} data-server={p.server} hidden={i >= TOP}>
+                <i class="num">{i + 1}</i>
+                <span class="who">
+                  {p.gov}
+                  <small>
+                    {p.tag} #{p.server}, {M(p.kills)} {copy.kills}
+                    {p.held > 1 && copy.holds(p.held)}
+                  </small>
+                  <span class="bar" style={`width:${(p.power / maxGov) * 100}%`} />
+                </span>
+                <span class="val num">{M(p.power)}</span>
+              </li>
+            ))
+          }
+        </ol>
+      </section>
+    </div>
+
+    <section class="section" id="holders">
+      <h2>{copy.holdersTitle}</h2>
+      <p class="sub">{copy.holdersSub}</p>
+      <div class="holders">
+        {
+          BY_POSTS.map((a) => (
+            <article class:list={['card', 'holder', { big: a.posts.length > 3 }]} data-owner={a.server} data-server={a.server}>
+              <header>
+                <h3>
+                  <i class="sw" />
+                  {a.tag}
+                  <span class="num">{B(a.power)}</span>
+                </h3>
+                <p class="muted small">
+                  {a.name}, #{a.server}
+                  <br />
+                  {copy.posts(a.posts.length)}, {a.members} {copy.members}
+                  <br />
+                  {copy.leader} {a.leader}
+                </p>
+              </header>
+              <ul>
+                {a.posts.map((p) => (
+                  <li>
+                    <b>{p.gov}</b>
+                    <em class="num">{M(p.power)}</em>
+                    <small>{spot(p)}</small>
+                    <small>{M(p.kills)} {copy.kills}</small>
+                    <span class="bar" style={`width:${(p.power / maxGov) * 100}%`} />
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="section" id="borders">
+      <h2>{copy.bordersTitle}</h2>
+      <p class="sub">{copy.bordersSub}</p>
+      <div class="borders">
+        {
+          BORDERS.map((b) => (
+            <div class="card">
+              <table>
+                <caption>#{b.a} {copy.versus} #{b.b}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{copy.side} #{b.a}</th>
+                    <th scope="col">{copy.level}</th>
+                    <th scope="col">{copy.side} #{b.b}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {b.rows.map((r) => (
+                    <tr>
+                      {[r.a, null, r.b].map((p) =>
+                        p ? (
+                          <td data-dim={p.server} data-server={p.server}>
+                            <strong><i class="sw" />{p.tag}</strong>
+                            <span>{p.gov}</span>
+                            <small class="num">{M(p.power)}</small>
+                          </td>
+                        ) : (
+                          <td>
+                            <b>Lv{r.lv}</b>
+                            <small class="num">{b.axis} {r.pos}</small>
+                          </td>
+                        ),
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <p class="muted small note">{copy.note}</p>
+    <p class="muted small">{copy.updated}: {formatDate(UPDATED, lang)}</p>
+  </div>
+</Base>
+
+<style>
+  /* One colour per holding server (--s) and the text colour that reads on it
+     (--on). Global: the map component uses the same [data-server] rules. */
+  .tp {
+    --s1212: #d9403a;
+    --s1271: #2f7fe0;
+    --s1314: #2bb0a0;
+    --s1196: #c98500;
+    --s1297: #b9c2b8;
+    --ink: #07110f;
+  }
+  :global(:root[data-theme='light']) .tp {
+    --s1212: #b81f2a;
+    --s1314: #17998a;
+    --s1196: #d49500;
+    --s1297: #8b988e;
+  }
+  .tp :global([data-server]) {
+    --s: var(--muted);
+    --on: var(--ink);
+  }
+  .tp :global([data-server='1212']) {
+    --s: var(--s1212);
+    --on: var(--on-accent);
+  }
+  .tp :global([data-server='1271']) {
+    --s: var(--s1271);
+  }
+  .tp :global([data-server='1314']) {
+    --s: var(--s1314);
+  }
+  .tp :global([data-server='1196']) {
+    --s: var(--s1196);
+  }
+  .tp :global([data-server='1297']) {
+    --s: var(--s1297);
+  }
+
+  .tp ol,
+  .tp ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .small,
+  .tp small {
+    font-size: 0.8rem;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .sub {
+    color: var(--muted);
+    max-width: 68ch;
+    margin: -8px 0 16px;
+    font-size: 0.92rem;
+  }
+  .sw {
+    display: inline-block;
+    flex: none;
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    background: var(--s);
+  }
+  .bar {
+    display: block;
+    height: 12px;
+    border-radius: 0 4px 4px 0;
+    background: var(--s);
+  }
+  [id] {
+    scroll-margin-top: calc(var(--tp-top, 60px) + 76px);
+  }
+
+  .over {
+    display: grid;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (min-width: 940px) {
+    .over {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+      grid-template-rows: auto 1fr;
+    }
+    .map {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+  }
+  .side {
+    display: grid;
+    gap: 16px;
+  }
+  .map {
+    padding: 14px;
+  }
+  .battle p {
+    margin: 6px 0 0;
+  }
+  .battle p b,
+  .battle p span {
+    display: block;
+  }
+  .stats {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .stats div {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+  }
+  .stats dt {
+    color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.35;
+  }
+  .stats dd {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  .jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .jump a {
+    padding: 4px 0;
+  }
+
+  .filter {
+    z-index: 5;
+    margin-top: 24px;
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    background: var(--overlay-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .filter > span {
+    flex: none;
+    padding-left: 8px;
+  }
+  .filter button {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .filter button:hover {
+    background: var(--surface-2);
+  }
+  .filter button[aria-pressed='true'] {
+    background: var(--putih);
+    border-color: var(--putih);
+    color: var(--forest-900);
+  }
+  .filter button:focus-visible {
+    outline: 2px solid var(--merah);
+    outline-offset: 2px;
+  }
+  /* on phones the site header already takes two rows, so it stays in place there */
+  @media (min-width: 940px) {
+    .filter {
+      position: sticky;
+      top: calc(var(--tp-top, 60px) + 8px);
+    }
+  }
+
+  .pod {
+    display: grid;
+    grid-template-columns: 1fr 1.25fr 1fr;
+    gap: clamp(6px, 2vw, 20px);
+    align-items: end;
+  }
+  .pod li {
+    min-width: 0;
+    text-align: center;
+  }
+  .pod h3 {
+    margin: 0;
+    font-size: clamp(1.4rem, 6vw, 3rem);
+  }
+  .pod strong {
+    display: block;
+    font-size: clamp(0.8rem, 2.2vw, 1rem);
+    line-height: 1.3;
+  }
+  .pod p {
+    margin: 4px 0 10px;
+    color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 10px;
+    border-radius: 6px 6px 0 0;
+    background: var(--s);
+    color: var(--on);
+    font-size: 0.85rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .step b {
+    font-size: clamp(2rem, 7vw, 3.4rem);
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .two {
+    display: grid;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    .two {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    }
+  }
+  .bars {
+    display: grid;
+    gap: 2px;
+  }
+  .bars li {
+    display: grid;
+    grid-template-columns: 22px 104px minmax(0, 1fr) 62px;
+    gap: 10px;
+    align-items: center;
+    padding: 5px 0;
+  }
+  .bars.gov li {
+    grid-template-columns: 22px minmax(0, 1fr) 62px;
+  }
+  .bars i {
+    font-style: normal;
+    font-size: 0.8rem;
+    text-align: right;
+    color: var(--muted);
+  }
+  .who {
+    min-width: 0;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .who small {
+    display: block;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .who .bar {
+    height: 7px;
+    margin-top: 4px;
+  }
+  .val {
+    font-weight: 700;
+    text-align: right;
+  }
+
+  .us {
+    border-left: 5px solid var(--s);
+  }
+  .us h2 {
+    font-size: 1.2rem;
+  }
+  .us ul {
+    display: grid;
+    gap: 8px;
+  }
+  .us li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 10px;
+    align-items: baseline;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+  }
+  .us li .small {
+    grid-column: 1 / -1;
+  }
+  .us strong {
+    font-size: 1.15rem;
+  }
+
+  .holders {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  }
+  .holder {
+    min-width: 0;
+    padding: 16px;
+  }
+  .holder h3 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 6px;
+    font-size: 1.3rem;
+  }
+  .holder h3 span {
+    margin-left: auto;
+    font-size: 1.05rem;
+  }
+  .holder p {
+    margin: 0 0 8px;
+    overflow-wrap: anywhere;
+  }
+  .holder ul {
+    display: grid;
+    gap: 2px 24px;
+    align-content: start;
+  }
+  .holder li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 10px;
+    padding: 6px 0;
+    line-height: 1.35;
+  }
+  .holder b {
+    overflow-wrap: anywhere;
+  }
+  .holder em {
+    font-style: normal;
+    font-weight: 700;
+    text-align: right;
+  }
+  .holder small {
+    color: var(--muted);
+  }
+  .holder small + small {
+    text-align: right;
+  }
+  .holder .bar {
+    grid-column: 1 / -1;
+    height: 4px;
+    margin: 4px 0 2px;
+  }
+  .holder.big {
+    grid-column: 1 / -1;
+  }
+  .big ul {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  }
+  @media (min-width: 820px) {
+    .holder.big {
+      display: grid;
+      grid-template-columns: 210px minmax(0, 1fr);
+      gap: 24px;
+    }
+    .big h3 {
+      font-size: 1.9rem;
+      flex-wrap: wrap;
+    }
+    .big h3 span {
+      width: 100%;
+      margin: 0;
+      font-size: 1.4rem;
+    }
+  }
+
+  .borders {
+    display: grid;
+    gap: 16px;
+  }
+  .borders .card {
+    padding: 16px;
+    min-width: 0;
+  }
+  @media (min-width: 900px) {
+    .borders {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 0.9rem;
+    line-height: 1.35;
+  }
+  caption {
+    padding-bottom: 6px;
+    text-align: left;
+    font-size: 1.15rem;
+    font-weight: 800;
+  }
+  th {
+    padding: 6px 4px;
+    text-align: left;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  td {
+    padding: 8px 4px;
+    vertical-align: top;
+    border-top: 1px solid var(--border);
+    overflow-wrap: anywhere;
+    transition: opacity 0.15s;
+  }
+  td.off {
+    opacity: 0.25;
+  }
+  th:nth-child(2),
+  td:nth-child(2) {
+    width: 62px;
+    text-align: center;
+  }
+  th:last-child,
+  td:last-child {
+    text-align: right;
+  }
+  td strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 800;
+  }
+  td span,
+  td small {
+    display: block;
+  }
+  td small {
+    color: var(--muted);
+  }
+  .note {
+    max-width: 80ch;
+    margin: 32px 0 8px;
+  }
+</style>
+
+<script>
+  import type { Lang } from '../../config';
+  import { fmtLocal } from '../../lib/calendar';
+
+  const root = document.querySelector<HTMLElement>('[data-tp]')!;
+  const lang = document.documentElement.lang as Lang;
+
+  // Battle time in the visitor's zone, and a warning once the list may be outdated
+  const local = root.querySelector<HTMLElement>('[data-tp-local]')!;
+  local.textContent = fmtLocal(Number(local.dataset.tpLocal), lang);
+  const note = root.querySelector<HTMLElement>('[data-tp-note]')!;
+  const checkNote = () => {
+    if (Date.now() < Number(note.dataset.tpNote)) return;
+    note.textContent = note.dataset.after!;
+    clearInterval(timer);
+  };
+  const timer = setInterval(checkNote, 30_000);
+  checkNote();
+
+  // Map: hover or tap a flag
+  const map = root.querySelector<HTMLElement>('[data-tp-map]')!;
+  const [name, text] = map.querySelector('[data-tp-info]')!.children;
+  const pick = (e: Event) => {
+    const flag = (e.target as Element).closest<SVGGElement>('[data-flag]');
+    if (!flag) return;
+    map.querySelector('.on')?.classList.remove('on');
+    flag.classList.add('on');
+    name.textContent = flag.dataset.title!;
+    text.textContent = flag.dataset.text!;
+  };
+  map.addEventListener('pointerover', pick);
+  map.addEventListener('click', pick);
+
+  // Filter by holding server: lists hide the rest, map and border tables dim it
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+  const top = Number(root.dataset.top);
+  const apply = (server: string) => {
+    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === server)));
+    root.querySelectorAll<HTMLElement>('[data-owner]').forEach((el) => (el.hidden = !!server && el.dataset.owner !== server));
+    root.querySelectorAll('[data-dim]').forEach((el) => el.classList.toggle('off', !!server && el.getAttribute('data-dim') !== server));
+    let shown = 0;
+    root.querySelectorAll<HTMLElement>('[data-tp-top] > li').forEach((el) => {
+      if (!el.hidden) el.hidden = ++shown > top;
+    });
+  };
+  buttons.forEach((b) => b.addEventListener('click', () => apply(b.dataset.filter!)));
+
+  // The filter sticks right below the site header, whose height depends on the menu
+  const header = document.querySelector<HTMLElement>('.site-header')!;
+  new ResizeObserver(() => root.style.setProperty('--tp-top', `${header.offsetHeight}px`)).observe(header);
+</script>

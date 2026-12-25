@@ -1,0 +1,204 @@
+---
+// 3×3 season map with one flag per Trade Post, coloured by the server holding
+// it (longer flag = higher level). Drawn at build time; the page script only
+// handles hover/tap ([data-flag]) and the server filter ([data-dim]).
+// Server colours (--s, --on) come from the [data-server] rules on the page.
+import type { Lang } from '../config';
+import { SITE } from '../config';
+import { fmtB, fmtM, GRID, heldBy, holderOf, INWARD, POSTS, spot, type TradePost } from '../lib/trade-posts';
+
+interface Props {
+  lang: Lang;
+  /** alliance whose flags get an outline */
+  highlight: string;
+}
+const { lang, highlight } = Astro.props;
+
+const copy = {
+  id: {
+    label: 'Peta sembilan server Season 6 dengan semua Trade Post, diwarnai menurut server penguasanya. Daftar lengkapnya ada di tabel perbatasan di bawah.',
+    posts: (n: number) => `${n} post`,
+    none: 'tanpa Trade Post',
+    ally: 'ally',
+    caption: `Tiap bendera satu Trade Post: makin panjang, makin tinggi levelnya (Lv1 sampai Lv4). Warna menunjukkan server penguasa, garis tepi menandai ${highlight}. Arahkan kursor atau ketuk untuk melihat governornya.`,
+  },
+  en: {
+    label: 'Map of the nine Season 6 servers with every Trade Post, coloured by the server holding it. The full list is in the border tables below.',
+    posts: (n: number) => `${n} ${n === 1 ? 'post' : 'posts'}`,
+    none: 'no Trade Posts',
+    ally: 'alliance',
+    caption: `Each flag is one Trade Post: the longer it is, the higher its level (Lv1 to Lv4). Colour shows the server holding it, an outline marks ${highlight}. Hover or tap to see the governor.`,
+  },
+}[lang];
+
+const C = 300; // one warzone
+const S = C * 3;
+const SLOT = C / 10;
+const GAP = 4;
+const H = SLOT - GAP;
+const NOTCH = 10;
+
+const cells = GRID.map((id, i) => {
+  const x = (i % 3) * C;
+  const y = Math.floor(i / 3) * C;
+  const [dx, dy] = id ? INWARD[id] : [0, 0];
+  return { id, x, y, alt: i % 2 === 1, tx: x + C * (0.5 + dx * 0.27), ty: y + C * (0.5 + dy * 0.27) };
+});
+
+function flag(p: TradePost) {
+  const cell = cells.find((c) => c.id === p.zone)!;
+  const [dx, dy] = INWARD[p.zone];
+  const len = C * (0.19 + 0.08 * p.lv);
+  const along = ((dx ? p.y : p.x) / 1000) * C - H / 2;
+  // u = distance from the border, v = position along it
+  const at = (u: number, v: number) =>
+    dx
+      ? [cell.x + (dx < 0 ? C : 0) + dx * (u + 6), cell.y + along + v]
+      : [cell.x + along + v, cell.y + (dy < 0 ? C : 0) + dy * (u + 6)];
+  const d = [[0, 0], [len, 0], [len - NOTCH, H / 2], [len, H], [0, H]].map(([u, v]) => at(u, v).join(' ')).join('L');
+  const [tx, ty] = at((len - NOTCH) / 2, H / 2);
+  return { d: `M${d}Z`, tx, ty, turn: dx ? undefined : `rotate(-90 ${tx} ${ty})` };
+}
+
+const info = (p: TradePost) => ({
+  title: `${p.gov} [${p.tag}]`,
+  text: `${spot(p)}. Player ${fmtM(p.power, lang)}, ${copy.ally} ${fmtB(holderOf(p).power, lang)}`,
+});
+const first = info(POSTS.reduce((a, b) => (b.power > a.power ? b : a)));
+---
+
+<figure class="tpm" data-tp-map>
+  <svg viewBox={`0 0 ${S} ${S}`} role="img" aria-label={copy.label}>
+    {
+      cells.map((c) => (
+        <rect x={c.x} y={c.y} width={C} height={C} class:list={['cell', { alt: c.alt, mid: !c.id, home: c.id === SITE.homeServer }]} />
+      ))
+    }
+    {/* the four enemy borders */}
+    <path class="river" d={`M${2 * C} 0V${C}M0 ${C}H${C}M${2 * C} ${2 * C}H${S}M${C} ${2 * C}V${S}`} />
+    {
+      cells.map((c) => (
+        <g class="zone">
+          <text x={c.tx} y={c.ty} class="id">#{c.id ?? 8153}</text>
+          <text x={c.tx} y={c.ty + 27} class="held">{c.id ? copy.posts(heldBy(c.id)) : copy.none}</text>
+        </g>
+      ))
+    }
+    {
+      POSTS.map((p) => {
+        const f = flag(p);
+        const i = info(p);
+        return (
+          <g class:list={['flag', { mark: p.tag === highlight }]} data-flag data-dim={p.server} data-server={p.server} data-title={i.title} data-text={i.text}>
+            <path d={f.d} />
+            <text x={f.tx} y={f.ty} dy=".35em" transform={f.turn}>{p.tag}</text>
+          </g>
+        );
+      })
+    }
+  </svg>
+  <p class="info" data-tp-info>
+    <b>{first.title}</b>
+    <span>{first.text}</span>
+  </p>
+  <figcaption>{copy.caption}</figcaption>
+</figure>
+
+<style>
+  .tpm {
+    margin: 0;
+    container-type: inline-size;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-sm);
+    touch-action: manipulation;
+  }
+  .cell {
+    fill: var(--forest-800);
+  }
+  .cell.alt {
+    fill: var(--forest-700);
+  }
+  .cell.mid {
+    fill: var(--forest-950);
+  }
+  .river {
+    fill: none;
+    stroke: var(--wetland);
+    stroke-width: 8;
+    opacity: 0.55;
+  }
+  text {
+    text-anchor: middle;
+    font-weight: 800;
+  }
+  .zone text {
+    fill: var(--text-strong);
+    stroke: var(--forest-950);
+    stroke-width: 5;
+    paint-order: stroke;
+    pointer-events: none;
+  }
+  .zone .id {
+    font-size: 38px;
+  }
+  .zone .held {
+    font-size: 20px;
+    font-weight: 600;
+  }
+  .flag {
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .flag path {
+    fill: var(--s);
+  }
+  .flag text {
+    fill: var(--on);
+    font-size: 17px;
+    pointer-events: none;
+  }
+  .flag.mark path {
+    stroke: var(--text-strong);
+    stroke-width: 3;
+  }
+  .flag:global(.off) {
+    opacity: 0.14;
+  }
+  .flag:global(.on) path {
+    fill: var(--text-strong);
+  }
+  .flag:global(.on) text {
+    fill: var(--bg);
+  }
+  .info {
+    display: grid;
+    align-content: start;
+    min-height: 4.4em;
+    margin: 10px 0 4px;
+    font-size: 0.9rem;
+  }
+  .info b {
+    font-size: 1.05rem;
+  }
+  .info span,
+  figcaption {
+    color: var(--muted);
+  }
+  figcaption {
+    font-size: 0.8rem;
+  }
+  /* phones: the flags get too thin for text, the info line names them */
+  @container (max-width: 470px) {
+    .flag text,
+    .zone .held {
+      display: none;
+    }
+    .zone .id {
+      font-size: 42px;
+    }
+  }
+</style>
