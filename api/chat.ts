@@ -164,6 +164,41 @@ function rosterText(): string {
   ].join('\n');
 }
 
+/** Holders of the 80 Trade Posts, same source as the /trade-post/ page. */
+function tradePostText(): string {
+  const d = json(new URL('../src/data/trade-posts.json', import.meta.url));
+  type Post = { zone: number; x: number; y: number; lv: number; server: number; tag: string; gov: string; power: number; kills: number };
+  type Ally = { tag: string; server: number; name: string; power: number; leader: string; members: string };
+  const posts = d.posts as Post[];
+  const battle = Date.parse(d.nextBattle);
+  const allies = (d.alliances as Ally[])
+    .map((a) => ({ ...a, held: posts.filter((p) => p.tag === a.tag && p.server === a.server) }))
+    .filter((a) => a.held.length)
+    .sort((a, b) => b.held.length - a.held.length || b.power - a.power);
+  const zones = [...new Set(posts.map((p) => p.zone))].sort((a, b) => a - b);
+  const perServer: Record<string, number> = Object.fromEntries(zones.map((z) => [`#${z}`, 0]));
+  for (const p of posts) perServer[`#${p.server}`] = (perServer[`#${p.server}`] ?? 0) + 1;
+  return [
+    `Diperbarui ${serverDay.format(Date.parse(d.updatedAt))}. Sumber: ${d.source}.`,
+    `Governor menjabat sejak perebutan ${d.heldSince}. Perebutan sesudah data ini diambil: ${serverDay.format(battle)} ${serverTime.format(battle)} waktu server = ${wibTime.format(battle)} WIB. ` +
+      'Kalau waktu itu sudah lewat, data ini keadaan SEBELUM perebutan tersebut: bilang penguasanya bisa sudah berganti, dan jangan sebut waktu itu sebagai jadwal berikutnya.',
+    'Trade Post berpasangan di dua sisi perbatasan dengan level dan koordinat sejajar: #1314–#1196, #1297–#1212, #1200–#1271, #1281–#1276.',
+    `Jumlah dipegang per server: ${Object.entries(perServer).sort((a, b) => b[1] - a[1]).map(([z, n]) => `${z} ${n}`).join(', ')} (total ${posts.length}).`,
+    'Aliansi penguasa (jumlah post, Alliance Power dalam miliar):',
+    ...allies.map((a) => `- ${a.tag} (#${a.server}) "${a.name}": ${a.held.length} post, ${(a.power / 1e9).toFixed(2)} miliar, pemimpin ${a.leader}, anggota ${a.members}`),
+    'Tiap Trade Post per warzone (koordinat, level: aliansi pemegang, governor, power dan kill player dalam juta):',
+    ...zones.map(
+      (z) =>
+        `Di wilayah #${z}: ` +
+        posts
+          .filter((p) => p.zone === z)
+          .sort((a, b) => a.x - b.x || a.y - b.y)
+          .map((p) => `(${p.x},${p.y}) Lv${p.lv}: ${p.tag} (#${p.server}), ${p.gov}, ${p.power}/${p.kills}`)
+          .join('; '),
+    ),
+  ].join('\n');
+}
+
 let knowledgeCache: string | undefined;
 function knowledge(): string {
   if (knowledgeCache) return knowledgeCache;
@@ -178,6 +213,7 @@ function knowledge(): string {
     ['Top 5 aliansi per server (top-alliances.json; power mentah)', raw(new URL('../src/data/top-alliances.json', import.meta.url))],
     ['Top 10 Total Hero Power per server (top-players.json)', raw(new URL('../src/data/top-players.json', import.meta.url))],
     ['Peta wilayah season: jumlah wilayah per aliansi per warzone (season-map.json)', seasonMapText()],
+    ['Penguasa Trade Post: aliansi, governor, power (halaman /id/trade-post/; pakai ini, bukan peta wilayah, untuk pertanyaan Trade Post)', tradePostText()],
     ['Roster aliansi MAAX #1196', rosterText()],
   ];
   knowledgeCache = sections.map(([title, body]) => `<section title="${title}">\n${body.trim()}\n</section>`).join('\n\n');
@@ -193,7 +229,7 @@ Cara menjawab:
 - Tips umum Last War di luar data situs boleh, tapi sebut bahwa itu pengetahuan umum yang bisa berbeda di Season 6.
 - Waktu: sebut waktu server (UTC-2) dan WIB. Reset harian 00:00 waktu server = 09:00 WIB. Hitung "hari ini/besok/minggu ini" dari waktu sekarang yang diberikan.
 - Info yang di data ditandai perkiraan atau belum terkonfirmasi, sebut juga begitu.
-- Arahkan ke halaman situs yang relevan dengan link Markdown, pakai awalan bahasa yang dipakai (/id/ atau /en/): beranda /id/, kalender /id/calendar/, faction reveal (peta 3D, top 5 aliansi, top THP) /id/faction-reveal/, panduan season /id/season/, planner peta /id/planner/, peta wilayah season /id/wilayah/, Badai Manager (Storm Manager) /id/badai/, feed kalender iCal /id/s6-calendar.ics.
+- Arahkan ke halaman situs yang relevan dengan link Markdown, pakai awalan bahasa yang dipakai (/id/ atau /en/): beranda /id/, kalender /id/calendar/, faction reveal (peta 3D, top 5 aliansi, top THP) /id/faction-reveal/, panduan season /id/season/, planner peta /id/planner/, peta wilayah season /id/wilayah/, penguasa Trade Post /id/trade-post/, Badai Manager (Storm Manager) /id/badai/, feed kalender iCal /id/s6-calendar.ics.
 - Format: teks biasa dengan Markdown sederhana saja (**tebal**, daftar "- ", link). Jangan pakai tabel, judul (#), atau blok kode.
 - Untuk topik di luar Last War, jawab singkat bahwa kamu hanya membantu soal Last War Season 6 dan situs ini.
 
