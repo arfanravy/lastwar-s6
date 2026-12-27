@@ -21,6 +21,9 @@ for a in cur['alliances']:
 KNOWN[1271].add('MGLV'); KNOWN[1276].discard('VNV'); KNOWN[1276].add('YNV')
 for sv, t in json.load(open(os.path.join(here, 'newtags.json'))) if os.path.exists(os.path.join(here, 'newtags.json')) else []:
     KNOWN[sv].add(t)
+# spelling corrections confirmed on zoomed labels (tagfix.json: "server:WRONG" -> "RIGHT")
+for k_, v_ in json.load(open(os.path.join(here, 'tagfix.json'))).items():
+    sv_, t_ = k_.split(':'); KNOWN[int(sv_)].discard(t_); KNOWN[int(sv_)].add(v_)
 SERVERS = [1196, 1200, 1212, 1271, 1276, 1281, 1297, 1314]
 TYPEKEYS = (('fish', 'FG'), ('groun', 'FG'), ('vill', 'WV'), ('barr', 'WB'), ('assem', 'WA'), ('trade', 'TP'),
             ('post', 'TP'), ('consol', 'CON'), ('sanct', 'WS'), ('outpo', 'WO'), ('altar', 'ALT'), ('cobra', 'ALT'), ('echo', 'ALT'))
@@ -64,7 +67,7 @@ def load(Z):
         dets = json.load(open(os.path.join(DET, fn)))
         pts = []
         for x, y, w, kind, rib, text, *lv in dets:
-            if 'warzone' in text.lower(): continue
+            if 'warzone' in text.lower() and 'utpo' not in text.lower(): continue   # screen title, not 'Warzone Outpost'
             pts.append({'p': np.array([x + 17 + w / 2, y], float), 'kind': kind, 'type': btype(text),
                         'own': owner(text, rib, Z), 'text': text, 'lv': lv[0] if lv else None})
         out.append((fn[:-5], int(m.group(1)), int(m.group(2)), pts))
@@ -142,7 +145,6 @@ for Z in ZONES:
                 sc -= 0.6 * np.abs(o - prior + 0).max() if False else 0.25 * np.linalg.norm((Q.mean(0) - prior))
                 if best is None or sc > best[0]: best = (sc, o)
         sc, o = best
-        info.append((name, round(float(sc), 1), (o * 100).round().tolist()))
         # label → tile-centre residual of this shot (labels sit above-left of the centre)
         tol = 0.17 if Z == '8153' else 0.3
         res = []
@@ -152,6 +154,7 @@ for Z in ZONES:
             j = int(d.argmin())
             if d[j] <= tol and q['type'] == T[j]: res.append(C[j] - w)
         rv = np.median(np.array(res), 0) if len(res) >= 3 else np.zeros(2)
+        info.append((name, round(float(sc), 1), ((o + rv) * 100).round(1).tolist()))
         tol2 = 0.14 if Z == '8153' else 0.22
         for q, w in zip(pts, L + o + rv):
             if not (0.0 < w[0] < 10.0 and 0.0 < w[1] < 10.0): continue   # outside this warzone

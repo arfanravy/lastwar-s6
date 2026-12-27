@@ -477,3 +477,29 @@
   color: var(--merah);
   font-weight: 700;
 }
+
+.sm-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sm-sort:hover,
+.sm-sort-on {
+  color: var(--text-strong);
+}
+.sm-sort-ic {
+  font-size: 0.7em;
+  opacity: 0.45;
+}
+.sm-sort-on .sm-sort-ic {
+  opacity: 1;
+  color: var(--merah-text);
+}

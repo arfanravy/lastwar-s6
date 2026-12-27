@@ -16,5 +16,6 @@ export const ROUTES = [
   { path: 'season/', key: 'nav.season' },
   { path: 'planner/', key: 'nav.planner' },
   { path: 'wilayah/', key: 'nav.territory' },
+  { path: 'trade-post/', key: 'nav.tradepost' },
   { path: 'badai/', key: 'nav.badai' },
 ] as const;

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as RPointerEvent, ReactElement } from 'react';
+import type { PointerEvent as RPointerEvent, ReactElement, ReactNode } from 'react';
 import { ChevronDown, ChevronUp, Maximize2, Minus, Plus, Search, X } from 'lucide-react';
 import type { Lang } from '../../config';
 import { ALLIANCES, AREAS, BLOCKS, BUFFS, DRAW_ORDER, MAP_SIZE, SEASON_TYPES, STATS, ZONES, ZONE_SIZE, ZONE_STATS } from '../../lib/territory/season';
@@ -44,10 +44,8 @@ const S = {
     summary: 'Ringkasan aliansi',
     total: 'Total',
     influence: 'Influence',
-    blocks: 'Blok',
-    blocksWarn: 'Wilayah terpisah dalam satu warzone: di game wilayah harus bersambung.',
     buffNote: 'Buff & Influence: perkiraan (data peta cpt-hedge.com, belum terkonfirmasi in-game); petak #8153 belum termasuk.',
-    summaryHint: 'Ikut filter server/tag di atas. Klik baris untuk menyorot wilayahnya di peta.',
+    summaryHint: 'Ikut filter server/tag di atas. Klik judul kolom untuk mengurutkan (klik lagi untuk membalik). Klik baris untuk menyorot wilayahnya di peta.',
     factionA: 'Batas warzone faksi Deepwood',
     factionB: 'Batas warzone faksi Wetland (kita)',
     centre: 'Pusat',
@@ -95,10 +93,8 @@ const S = {
     summary: 'Alliance summary',
     total: 'Total',
     influence: 'Influence',
-    blocks: 'Blocks',
-    blocksWarn: 'Split territory inside one warzone: in-game territory must be connected.',
     buffNote: 'Buffs & Influence: estimate (cpt-hedge.com map data, not confirmed in-game); #8153 tiles not included.',
-    summaryHint: 'Follows the server/tag filter above. Click a row to highlight its territory on the map.',
+    summaryHint: 'Follows the server/tag filter above. Click a column header to sort (click again to reverse). Click a row to highlight its territory on the map.',
     factionA: 'Deepwood faction warzone border',
     factionB: 'Wetland faction (ours) warzone border',
     centre: 'Centre',
@@ -260,6 +256,8 @@ export default function SeasonMap({ lang }: { lang: Lang }) {
   const [hl, setHl] = useState<number | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [legendOpen, setLegendOpen] = useState(true);
+  const [sortKey, setSortKey] = useState<string>('total');
+  const [sortDesc, setSortDesc] = useState(true);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const [view, setView] = useState<View | null>(null);
@@ -478,6 +476,36 @@ export default function SeasonMap({ lang }: { lang: Lang }) {
       .filter((x) => x.s.total > 0)
       .sort((p, q2) => q2.s.total - p.s.total || p.a.tag.localeCompare(q2.a.tag));
   }, [server, query]);
+  const sortVal = (a: (typeof ALLIANCES)[number], st: (typeof STATS)[number]): number | string => {
+    if (sortKey === 'name') return a.tag.toLowerCase();
+    if (sortKey === 'server') return a.server;
+    if (sortKey === 'total') return st.total;
+    if (sortKey === 'inf') return st.influence;
+    if (sortKey.startsWith('t:')) return st.types[sortKey.slice(2) as SeasonType] ?? 0;
+    if (sortKey.startsWith('b:')) return st.buffs[sortKey.slice(2) as (typeof BUFFS)[number]] ?? 0;
+    return 0;
+  };
+  const rows = [...list].sort((p, q) => {
+    const x = sortVal(p.a, p.s);
+    const y = sortVal(q.a, q.s);
+    const c = typeof x === 'string' ? x.localeCompare(y as string) : (x as number) - (y as number);
+    return (sortDesc ? -c : c) || q.s.total - p.s.total || p.a.tag.localeCompare(q.a.tag);
+  });
+  const sortBy = (key: string) => {
+    if (key === sortKey) setSortDesc((d) => !d);
+    else {
+      setSortKey(key);
+      setSortDesc(key !== 'name');
+    }
+  };
+  const Th = ({ k, children, title }: { k: string; children: ReactNode; title?: string }) => (
+    <th title={title} aria-sort={sortKey === k ? (sortDesc ? 'descending' : 'ascending') : 'none'}>
+      <button type="button" className={`sm-sort${sortKey === k ? ' sm-sort-on' : ''}`} onClick={() => sortBy(k)}>
+        {children}
+        <span className="sm-sort-ic">{sortKey === k ? (sortDesc ? '▼' : '▲') : '↕'}</span>
+      </button>
+    </th>
+  );
   const servers = useMemo(() => [...new Set(ALLIANCES.map((a) => a.server))].sort((a, b) => a - b), []);
   const selA = sel ? AREA_BY_KEY.get(sel) ?? null : null;
   const hlStats = hl != null ? STATS[hl] : null;
@@ -706,23 +734,23 @@ export default function SeasonMap({ lang }: { lang: Lang }) {
           <table>
             <thead>
               <tr>
-                <th>{t.alliances}</th>
-                <th>{t.total}</th>
+                <Th k="name">{t.alliances}</Th>
+                <Th k="inf">{t.influence}</Th>
+                <Th k="total">{t.total}</Th>
                 {OWNED_TYPES.map((ty) => (
-                  <th key={ty} title={t.types[ty]}>
+                  <Th key={ty} k={`t:${ty}`} title={t.types[ty]}>
                     {ty}
-                  </th>
+                  </Th>
                 ))}
                 {BUFFS.map((b) => (
-                  <th key={b}>{buffNames[lang][b]}</th>
+                  <Th key={b} k={`b:${b}`}>
+                    {buffNames[lang][b]}
+                  </Th>
                 ))}
-                <th>{t.influence}</th>
-                <th>{t.blocks}</th>
               </tr>
             </thead>
             <tbody>
-              {list.map(({ a, s: st }) => {
-                const split = st.blocks > Object.keys(st.byZone).length;
+              {rows.map(({ a, s: st }) => {
                 return (
                   <tr
                     key={a.key}
@@ -736,28 +764,22 @@ export default function SeasonMap({ lang }: { lang: Lang }) {
                       <i className="sm-sw" style={{ background: a.color }} /> <small>#{a.server}</small> <b>{a.tag}</b>
                     </td>
                     <td>
-                      <b>{st.total}</b>
+                      <b>{st.influence ? st.influence.toLocaleString(lang) : '–'}</b>
                     </td>
+                    <td>{st.total}</td>
                     {OWNED_TYPES.map((ty) => (
                       <td key={ty}>{st.types[ty] ?? 0}</td>
                     ))}
                     {BUFFS.map((b) => (
                       <td key={b}>{st.buffs[b] ? `+${+st.buffs[b]!.toFixed(1)}%` : '–'}</td>
                     ))}
-                    <td>{st.influence ? st.influence.toLocaleString(lang) : '–'}</td>
-                    <td className={split ? 'sm-warn' : ''} title={split ? t.blocksWarn : undefined}>
-                      {st.blocks}
-                      {split ? ' ⚠' : ''}
-                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
-        <p className="sm-muted sm-small">
-          ⚠ {t.blocksWarn} {t.buffNote}
-        </p>
+        <p className="sm-muted sm-small">{t.buffNote}</p>
       </div>
     </div>
   );
